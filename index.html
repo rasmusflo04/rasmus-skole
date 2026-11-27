@@ -510,7 +510,7 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
   }
   function last(src,ok,feil){var s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=feil||function(){};document.head.appendChild(s)}
   window.RS={
-    versjon:"27.11.2026 nr. 2",
+    versjon:"27.11.2026 nr. 3",
     synk:PAGES?synk:null,
     apneFag:function(id){if(!FAG[id])return;sett(id);location.hash="";location.reload()},
     tilForside:function(){sett("");location.hash="fag";location.reload()}
@@ -519,6 +519,7 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
   var id=les();
   if(id&&FAG[id]){
     last(FAG[id],function(){
+      if(!PAGES)window.RS_FAG_DATA.lydBase="lyd/"+id+"/";   // på claude.ai ligger lyden i selve appen
       document.getElementById("css-skall").remove();
       document.getElementById("css-motor").media="all";
       document.title=window.RS_FAG_DATA.tittel+" – Rasmus skole";
