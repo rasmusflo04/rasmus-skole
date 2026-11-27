@@ -653,7 +653,7 @@ function rute() {
 window.addEventListener("hashchange", rute);
 rute();
 
-(async () => {
+async function kobleTil() {
   try { sample = await claude.use("sample"); } catch (_) { sample = null; }
   try { dikt = await claude.use("dictation"); } catch (_) { dikt = null; }
   try {
@@ -672,6 +672,19 @@ rute();
     }
   } catch (_) {}
   visLagring();
-})();
+}
+// Hent det andre enheter har lagret siden sist, og flett det inn.
+let henter = false;
+async function hentNytt() {
+  if (!dbRef || henter) return;
+  henter = true;
+  try { const snap = await dbRef.get(); if (snap && snap.exists) { flett(snap.data()); lagre(); if (!økt && !prøve && !location.hash) hjem(); } } catch (_) {}
+  henter = false;
+}
+// Brukes av synken når en annen enhet har lagret i mellomtiden: flett inn og gi tilbake det samlede resultatet.
+window.RS.flett = d => { flett(d); try { localStorage.setItem(NOKKEL, JSON.stringify(S)); } catch (_) {} return JSON.parse(JSON.stringify(S)); };
+kobleTil();
+window.addEventListener("online", () => { if (dbRef) hentNytt(); else kobleTil(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (dbRef) hentNytt(); else if (window.RS.synk && window.RS.synk.konfig()) kobleTil(); } });
 }
 

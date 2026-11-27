@@ -93,6 +93,9 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border
 nav.tabs .in{display:flex;width:100%;max-width:720px}
 nav.tabs a{flex:1;text-align:center;padding:12px 4px 14px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;border-top:3px solid transparent;margin-top:-1px}
 nav.tabs a[aria-current="page"]{color:var(--ink);border-top-color:var(--accent)}
+.felt{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
+.felt input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+.btn.sek{background:transparent;color:var(--ink);border:1px solid var(--line)}
 a{color:inherit}
 </style>
 <style id="css-motor" media="not all">
@@ -261,16 +264,62 @@ var STATUS={ok:["Ferdig","ok"],work:["Under arbeid","work"],plan:["Planlagt",""]
 
 /* ---------- lagring: læreplanen lagres på enheten ---------- */
 var KEY="rasmus-skole-plan";
-var state={checks:{},phase:0,mode:"hjemme"};
+var state={checks:{},phase:0,mode:"hjemme",ct:{}};   // ct: når hvert kryss (og fase/modus) sist ble endret, brukt til å flette mellom enheter
 try{
   var d=JSON.parse(localStorage.getItem(KEY)||"null");
   if(d&&typeof d==="object"){
     if(d.checks&&typeof d.checks==="object")state.checks=d.checks;
     if(typeof d.phase==="number"&&d.phase>=0&&d.phase<PHASES.length)state.phase=d.phase;
     if(d.mode==="offshore"||d.mode==="hjemme")state.mode=d.mode;
+    if(d.ct&&typeof d.ct==="object")state.ct=d.ct;
   }
 }catch(e){}
-function touch(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function lagreLokalt(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function touch(k){state.ct[k]=Date.now();lagreLokalt();clearTimeout(synkTimer);synkTimer=setTimeout(planSynk,1500)}
+/* Flett inn læreplanen fra en annen enhet: for hvert kryss vinner den siste endringen. */
+function flettPlan(o){
+  if(!o||typeof o!=="object")return;
+  var oc=o.checks&&typeof o.checks==="object"?o.checks:{}, ot=o.ct&&typeof o.ct==="object"?o.ct:{}, k;
+  for(k in ot){
+    if(!(typeof ot[k]==="number"&&ot[k]>(state.ct[k]||0)))continue;
+    if(k==="_phase"){if(typeof o.phase==="number"&&o.phase>=0&&o.phase<PHASES.length)state.phase=o.phase}
+    else if(k==="_mode"){if(o.mode==="offshore"||o.mode==="hjemme")state.mode=o.mode}
+    else if(oc[k])state.checks[k]=true; else delete state.checks[k];
+    state.ct[k]=ot[k];
+  }
+  for(k in oc)if(oc[k]&&!ot[k]&&!state.ct[k])state.checks[k]=true;   // kryss fra før tidsstempler fantes
+  lagreLokalt();
+}
+var synkTimer=null, synkStatus="", synker=false;
+function skriver(){var a=document.activeElement;return !!(a&&(a.id==="synk-repo"||a.id==="synk-token"))}
+async function planSynk(){
+  var sy=window.RS.synk;
+  if(!sy||!sy.konfig()||synker)return;
+  synker=true;
+  try{
+    var r=await sy.les("plan");
+    if(r.exists)flettPlan(r.data);
+    if(!r.exists||JSON.stringify(r.data)!==JSON.stringify(state))await sy.skriv("plan",state,function(d){flettPlan(d);return state});
+    var n=new Date();synkStatus="Sist synket kl. "+("0"+n.getHours()).slice(-2)+"."+("0"+n.getMinutes()).slice(-2)+".";
+  }catch(e){synkStatus=navigator.onLine===false?"Ikke synket: enheten er uten nett. Endringene sendes når nettet er tilbake.":"Ikke synket: GitHub svarte med en feil ("+esc(e&&e.message||"ukjent")+").";}
+  synker=false;
+  if(!skriver())render(true);
+}
+function vSynk(){
+  var sy=window.RS.synk;if(!sy)return '';
+  var c=sy.konfig(), h='<section class="card"><h2>Synk mellom enheter</h2>';
+  if(c)h+='<p class="small">Koblet til <span class="code">'+esc(c.repo)+'</span>. Læreplanen og øvingen i hvert fag følger deg mellom iPhone, iPad og PC.</p><p class="muted" id="synk-msg">'+(synkStatus||"Synker …")+'</p><button class="btn sek" id="synk-fra">Koble fra denne enheten</button>';
+  else h+='<p class="small">Fremdriften lagres bare på denne enheten. Koble til det private repoet på GitHub for å få den med mellom iPhone, iPad og PC. Nøkkelen lagres bare på denne enheten.</p><label class="felt">Repo<input id="synk-repo" value="rasmusflo04/rasmus-skole-data" autocapitalize="off" autocorrect="off" spellcheck="false"></label><label class="felt">Nøkkel (token)<input id="synk-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="btn" id="synk-til">Koble til</button><p class="muted" id="synk-msg">'+(synkStatus||"")+'</p>';
+  return h+'</section>';
+}
+async function kobleSynk(){
+  var sy=window.RS.synk, repo=document.getElementById("synk-repo").value.trim(), token=document.getElementById("synk-token").value.trim(), msg=document.getElementById("synk-msg");
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token){msg.textContent="Fyll inn repo (eier/navn) og nøkkel.";return}
+  msg.textContent="Kobler til …";
+  var st;try{st=await sy.test(repo,token)}catch(e){st=-1}
+  if(st!==0){msg.textContent=st===-1?"Fikk ikke kontakt med GitHub. Sjekk at du har nett.":st===401?"GitHub godtok ikke nøkkelen.":st===404?"Fant ikke repoet, eller nøkkelen har ikke tilgang til det.":"GitHub svarte med feil "+st+".";return}
+  sy.sett(repo,token);synkStatus="";render(true);planSynk();
+}
 
 /* ---------- helpers ---------- */
 function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
@@ -303,7 +352,8 @@ function vNa(){
   w.rows.forEach(function(r){h+='<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>'});
   h+='</dl></section>';
   h+='<section class="card"><h2>Viktige datoer</h2><dl class="kv"><dt>15. april 2027</dt><dd>Søknadsfrist for studiet</dd><dt>Sommeren 2027</dt><dd>Forkurs i matematikk, eksamen tidlig i august</dd><dt>August 2027</dt><dd>Studiestart og oppstartssamling i Gjøvik</dd></dl><p class="check">Y-vei søkes lokalt hos NTNU, ikke gjennom Samordna opptak. Bekreft fristen og datoene for 2027 med NTNU. Datoene her følger opplegget for 2026.</p></section>';
-  h+='<p class="muted">Læreplanen lagres på denne enheten. Versjon '+esc(window.RS.versjon)+'.</p>';
+  h+=vSynk();
+  h+='<p class="muted">Versjon '+esc(window.RS.versjon)+'.</p>';
   return h+'</div>';
 }
 function vFag(){
@@ -373,16 +423,21 @@ function render(keep){
 }
 document.addEventListener("change",function(e){
   var t=e.target;
-  if(t.matches&&t.matches("input[data-id]")){if(t.checked)state.checks[t.getAttribute("data-id")]=true;else delete state.checks[t.getAttribute("data-id")];touch();render(true)}
-  else if(t.id==="phase"){state.phase=parseInt(t.value,10)||0;touch();render(true)}
+  if(t.matches&&t.matches("input[data-id]")){if(t.checked)state.checks[t.getAttribute("data-id")]=true;else delete state.checks[t.getAttribute("data-id")];touch(t.getAttribute("data-id"));render(true)}
+  else if(t.id==="phase"){state.phase=parseInt(t.value,10)||0;touch("_phase");render(true)}
 });
 document.addEventListener("click",function(e){
   var t=e.target;
-  if(t.getAttribute&&t.getAttribute("data-mode")){state.mode=t.getAttribute("data-mode");touch();render(true)}
+  if(t.getAttribute&&t.getAttribute("data-mode")){state.mode=t.getAttribute("data-mode");touch("_mode");render(true)}
+  else if(t.id==="synk-til")kobleSynk();
+  else if(t.id==="synk-fra"){window.RS.synk.fjern();synkStatus="";render(true)}
   else if(t.getAttribute&&t.getAttribute("data-ov"))window.RS.apneFag(t.getAttribute("data-ov"));
 });
 window.addEventListener("hashchange",function(){render(false)});
 render(false);
+planSynk();
+window.addEventListener("online",planSynk);
+document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")planSynk()});
 }
 </script>
 <script>
@@ -393,7 +448,58 @@ render(false);
   var h=location.hostname;
   var PAGES=/(^|\.)github\.io$/.test(h)||h==="localhost"||h==="127.0.0.1";   // GitHub-utgaven: virker uten nett, uten Claude-funksjoner
   window.__OFFLINE=PAGES;
-  if(PAGES&&!window.claude)window.claude={use:async function(){var e=new Error("unsupported");e.code="unsupported";throw e}};
+  /* ---------- synk mellom enheter (bare GitHub-utgaven) ----------
+     Fremdriften lagres som små JSON-filer i et privat repo på GitHub-kontoen. Nøkkelen ligger bare på denne enheten. */
+  var SK="rs-synk", sha={};
+  var synk={
+    konfig:function(){try{var c=JSON.parse(localStorage.getItem(SK)||"null");return c&&c.repo&&c.token?c:null}catch(e){return null}},
+    sett:function(repo,token){try{localStorage.setItem(SK,JSON.stringify({repo:repo,token:token}))}catch(e){}},
+    fjern:function(){try{localStorage.removeItem(SK)}catch(e){}},
+    kall:function(metode,sti,kropp,c){
+      c=c||synk.konfig();
+      return fetch("https://api.github.com/repos/"+c.repo+sti,{method:metode,cache:"no-store",headers:{"Accept":"application/vnd.github+json","Authorization":"Bearer "+c.token,"X-GitHub-Api-Version":"2022-11-28"},body:kropp?JSON.stringify(kropp):undefined});
+    },
+    test:async function(repo,token){var r=await synk.kall("GET","",null,{repo:repo,token:token});return r.ok?0:r.status},
+    les:async function(navn){
+      var r=await synk.kall("GET","/contents/"+navn+".json");
+      if(r.status===404){delete sha[navn];return{exists:false,data:null}}
+      if(!r.ok)throw new Error("feil "+r.status);
+      var j=await r.json();sha[navn]=j.sha;
+      return{exists:true,data:JSON.parse(decodeURIComponent(escape(atob(String(j.content).replace(/\s/g,"")))))};
+    },
+    /* Skriv filen. Har en annen enhet lagret i mellomtiden, hentes den nye, flettes inn med flett(), og det prøves én gang til. */
+    skriv:async function(navn,data,flett){
+      for(var forsok=0;forsok<2;forsok++){
+        var kropp={message:"Fremdrift: "+navn,content:btoa(unescape(encodeURIComponent(JSON.stringify(data))))};
+        if(sha[navn])kropp.sha=sha[navn];
+        var r=await synk.kall("PUT","/contents/"+navn+".json",kropp);
+        if(r.ok){var j=await r.json();sha[navn]=j.content.sha;return}
+        if((r.status===409||r.status===422)&&forsok===0){var n=await synk.les(navn);if(n.exists&&flett)data=flett(n.data);continue}
+        throw new Error("feil "+r.status);
+      }
+    }
+  };
+  /* GitHub-utgaven har ingen Claude-funksjoner. Når synk er koblet til, får øvemotoren samme lagringsgrensesnitt som på claude.ai. */
+  if(PAGES&&!window.claude)window.claude={use:async function(n){
+    if(n==="db"&&synk.konfig())return{doc:function(p){
+      var navn=window.RS_FAG_DATA.id+"-"+String(p).split("/").pop();
+      /* Motoren lagrer etter hvert kort. Til GitHub sendes det høyst hvert 15. sekund, og når appen legges bort. */
+      var venter=null, timer=null, sist=0;
+      async function send(){
+        timer=null;if(!venter)return;
+        var d=venter;venter=null;
+        try{await synk.skriv(navn,d,window.RS.flett);sist=Date.now()}catch(e){if(!venter)venter=d}
+      }
+      window.addEventListener("online",send);
+      document.addEventListener("visibilitychange",function(){if(document.visibilityState==="hidden"){clearTimeout(timer);send()}});
+      return{
+        get:async function(){var r=await synk.les(navn);return{exists:r.exists,data:function(){return r.data}}},
+        set:function(d){venter=d;if(!timer)timer=setTimeout(send,Math.max(0,15000-(Date.now()-sist)));return Promise.resolve()}
+      };
+    }};
+    if(n==="user"&&synk.konfig())return{id:async function(){return"meg"}};
+    var e=new Error("unsupported");e.code="unsupported";throw e;
+  }};
   function les(){
     try{var v=localStorage.getItem("rs-fag");if(v)return v}catch(e){}
     return (window.name||"").indexOf("rs-fag:")===0?window.name.slice(7):"";
@@ -404,7 +510,8 @@ render(false);
   }
   function last(src,ok,feil){var s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=feil||function(){};document.head.appendChild(s)}
   window.RS={
-    versjon:"27.11.2026 nr. 1",
+    versjon:"27.11.2026 nr. 2",
+    synk:PAGES?synk:null,
     apneFag:function(id){if(!FAG[id])return;sett(id);location.hash="";location.reload()},
     tilForside:function(){sett("");location.hash="fag";location.reload()}
   };
