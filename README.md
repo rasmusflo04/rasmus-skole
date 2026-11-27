@@ -1,0 +1,12 @@
+# Rasmus skole
+
+Én app med læreplan og øving for matte, betongrehab, drone, NDT og fysikk. Virker uten nett når den er lagt på hjemskjermen.
+
+- `index.html` – forsiden (Nå, Fag, Plan, Bachelor, Bøker) og oppstart.
+- `motor.js` – øvemotoren, felles for alle fag. Bygd fra «Betongrehab – øving».
+- `fag/<id>.js` – innholdet for ett fag. Foreløpig bare `betong`.
+- `offline.js` og `sw.js` – nedlasting av lyd og bruk uten nett.
+
+Lydfilene for betongrehab hentes foreløpig fra `rasmusflo04/betongrehab`.
+
+Appen endres bare av app-chatten i prosjektet «Rasmus Skole». Bok-chattene leverer innhold.

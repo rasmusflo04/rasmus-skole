@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rasmus skole</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#16202b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rasmus skole">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- Rasmus skole: én app med læreplan (forsiden) og øving per fag (motor.js + fag/<id>.js).
+     Forsiden og øvingen har hver sin stil. Bare én av dem er aktiv om gangen. -->
+<style id="css-skall">
+:root{
+  --bg:#eceff1; --surface:#ffffff; --ink:#16202b; --muted:#5b6772; --line:#d3d9de;
+  --accent:#d9501a; --accent-ink:#ffffff; --ok:#1c8355; --warn:#9a6a12; --soft:#f4f6f7;
+  --display:"Archivo","Arial Narrow",Arial,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#11161b; --surface:#1a2129; --ink:#e8ecef; --muted:#97a3ae; --line:#2b353f;
+    --accent:#ff7a3d; --accent-ink:#1a1009; --ok:#4cc38a; --warn:#e0b050; --soft:#212a33;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
+#app{max-width:720px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 16px 110px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:28px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:19px;font-weight:700}
+h3{font-size:16px;font-weight:600}
+p{margin:0}
+.top{display:flex;flex-direction:column;gap:6px;margin-bottom:18px}
+.top .sub{color:var(--muted);font-size:15px;max-width:60ch}
+.stack{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card.lead{border-left:4px solid var(--accent)}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.muted{color:var(--muted);font-size:14px}
+.small{font-size:14px}
+.code{font-family:var(--mono);font-size:13px;color:var(--muted);white-space:nowrap}
+.sp{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:var(--ok)}
+.pill.work{color:var(--accent);border-color:var(--accent)}
+.pill.warn{color:var(--warn);border-color:var(--warn)}
+.bar{height:8px;background:var(--soft);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.pct{font-family:var(--mono);font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.list li{border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+label.chk{display:flex;gap:12px;align-items:flex-start;padding:10px 0;cursor:pointer}
+label.chk input{appearance:none;-webkit-appearance:none;flex:0 0 22px;width:22px;height:22px;margin:1px 0 0;border:2px solid var(--muted);border-radius:6px;background:var(--surface);cursor:pointer;display:grid;place-content:center}
+label.chk input:checked{background:var(--ok);border-color:var(--ok)}
+label.chk input:checked::after{content:"";width:10px;height:6px;border-left:2.5px solid var(--surface);border-bottom:2.5px solid var(--surface);transform:rotate(-45deg) translateY(-1px)}
+label.chk input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label.chk .t{flex:1;min-width:0}
+label.chk input:checked + .t .n{color:var(--muted);text-decoration:line-through}
+.note{background:var(--soft);border-radius:8px;padding:10px 12px;font-size:14px}
+.note b{font-weight:600}
+.check{border-left:3px solid var(--warn);background:var(--soft);border-radius:0 8px 8px 0;padding:10px 12px;font-size:14px}
+select,button{font:inherit;color:inherit}
+select{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:100%}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:var(--surface);border:0;padding:8px 14px;cursor:pointer;font-size:14px}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:11px 16px;font-weight:600;cursor:pointer;align-self:flex-start}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:15px;margin:0}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0}
+.phase{display:flex;gap:12px}
+.phase .dot{flex:0 0 26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-content:center;font-family:var(--mono);font-size:13px;color:var(--muted)}
+.phase.on .dot{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.phase .b{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;padding-bottom:6px}
+.course{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:baseline}
+.course .prep{grid-column:1/-1;font-size:13px;color:var(--muted)}
+details summary{cursor:pointer;font-weight:600;font-size:15px}
+details[open] summary{margin-bottom:8px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs .in{display:flex;width:100%;max-width:720px}
+nav.tabs a{flex:1;text-align:center;padding:12px 4px 14px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;border-top:3px solid transparent;margin-top:-1px}
+nav.tabs a[aria-current="page"]{color:var(--ink);border-top-color:var(--accent)}
+a{color:inherit}
+</style>
+<style id="css-motor" media="not all">
+/* VOICE: rolig, praktisk treningsverktøy for en fagarbeider – som et kortstokk i lomma på jobb.
+   IDEA: inspeksjonskort / flashkort på betongflate – kortet er bildet.
+   PICTURE: det store kortet i økta; på forsiden dagens økt som ett stort kort med teller.
+   COLOUR and TYPE: betonggrå bakgrunn, mørk skifer tekst, sikkerhetsgul aksent, rustrød for «igjen». Archivo.
+   LAYOUT: én kolonne, maks 680px, store knapper for tommel. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#dcdedb,#16191a);--flate:light-dark(#f4f4f1,#22272a);--ink:light-dark(#1b2226,#e8ebe9);
+ --dempet:light-dark(#5b666c,#9aa5aa);--linje:light-dark(#c5c9c5,#343b3f);--gul:#f2c12e;--gul-ink:#1b2226;
+ --rust:light-dark(#a4471f,#e07a4f);--gronn:light-dark(#2f7a4b,#5fbf86);--skygge:0 1px 0 rgba(0,0,0,.06),0 8px 24px -12px rgba(0,0,0,.35)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:680px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px 48px}
+h1{font-size:clamp(26px,6vw,34px);line-height:1.08;margin:0 0 4px;font-weight:800;text-wrap:balance}
+h2{font-size:20px;line-height:1.2;margin:28px 0 10px;font-weight:800}
+p{margin:0 0 10px}.dempet{color:var(--dempet)}.liten{font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:12px;min-height:48px;padding:10px 16px;font-weight:600}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--gul);outline-offset:2px}
+.hoved{background:var(--gul);color:var(--gul-ink);width:100%;font-size:18px;min-height:56px}
+.sek{background:var(--flate);border:1px solid var(--linje)}
+.rad{display:flex;gap:10px;flex-wrap:wrap}.rad>*{flex:1 1 0}
+.kort{background:var(--flate);border-radius:18px;box-shadow:var(--skygge);padding:22px 20px;position:relative}
+.dag{margin:18px 0 8px}.dag .tall{font-size:56px;font-weight:800;line-height:1}
+.dag .tall small{font-size:18px;font-weight:600;color:var(--dempet);margin-left:6px}
+.statrad{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0 16px;color:var(--dempet);font-size:14px}
+.statrad b{color:var(--ink);font-size:16px}
+.modus{display:flex;background:var(--bg);border-radius:12px;padding:4px;gap:4px;margin:12px 0}
+.modus button{flex:1;min-height:42px;background:transparent;font-size:15px}.modus button[aria-pressed=true]{background:var(--flate);box-shadow:var(--skygge)}
+.kap{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:4px 10px;align-items:center;width:100%;text-align:left;background:var(--flate);
+ border-radius:12px;padding:12px 14px;margin:0 0 8px;font-weight:500}
+.kap .nr{font-weight:800;font-size:18px;color:var(--dempet)}.kap .t{line-height:1.25}.kap .p{font-size:13px;color:var(--dempet);white-space:nowrap}
+.bar{grid-column:2/4;height:6px;background:var(--bg);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gronn)}
+.tilbake{background:none;padding:0;min-height:44px;color:var(--dempet);font-weight:600}
+ul.pkt{padding-left:20px;margin:6px 0 0}ul.pkt li{margin-bottom:6px}
+details{background:var(--flate);border-radius:12px;padding:12px 14px;margin:10px 0}summary{font-weight:600;cursor:pointer;min-height:28px}
+.fremdrift{height:6px;background:var(--flate);border-radius:3px;overflow:hidden;margin:6px 0 14px}.fremdrift i{display:block;height:100%;background:var(--gul);transition:width .3s}
+.etikett{font-size:13px;color:var(--dempet);margin-bottom:10px;display:flex;justify-content:space-between;gap:8px}
+.spm{font-size:clamp(20px,5vw,24px);line-height:1.3;font-weight:600;margin:0 0 4px;text-wrap:pretty}
+.svar{border-top:2px dashed var(--linje);margin-top:18px;padding-top:16px}
+.svar .fasit{font-size:17px}
+textarea{width:100%;min-height:120px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--linje);border-radius:12px;padding:12px;resize:vertical;margin:14px 0 10px}
+.vurd{border-radius:12px;padding:12px 14px;margin:0 0 12px;background:var(--bg)}
+.vurd b{display:block;margin-bottom:4px}.v2{border-left:5px solid var(--gronn)}.v1{border-left:5px solid var(--gul)}.v0{border-left:5px solid var(--rust)}
+.karakter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.karakter button{display:flex;flex-direction:column;align-items:center;line-height:1.2;font-size:16px}
+.karakter small{font-weight:500;font-size:12px;opacity:.8}
+.igjen{background:var(--rust);color:#fff}.vansk{background:var(--sek,var(--flate));border:1px solid var(--linje)}.kunne{background:var(--gronn);color:#fff}
+.mic[aria-pressed=true]{background:var(--rust);color:#fff}
+.sporsvar{white-space:pre-wrap;font-size:15px;margin-top:8px}
+.melding{font-size:14px;color:var(--dempet);margin:8px 0}
+.ferdig .tall{font-size:48px;font-weight:800}
+.lytt{display:flex;gap:12px;align-items:center}.lytt .hoved{width:auto;flex:1}
+.mini{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--ink);color:var(--bg);padding:10px max(12px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(0,0,0,.25)}
+.mini[hidden]{display:none}.mini .inn{max-width:680px;margin:0 auto}
+.mini .topp{display:flex;align-items:center;gap:8px}.mini .navn{flex:1;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini button{background:transparent;color:inherit;min-height:44px;min-width:44px;padding:6px 8px;font-size:15px}
+.mini .pp{background:var(--gul);color:var(--gul-ink);border-radius:50%;width:48px;height:48px;font-size:18px}
+.mini input[type=range]{width:100%;accent-color:var(--gul);margin:4px 0 0}
+.mini .tid{display:flex;justify-content:space-between;font-size:12px;opacity:.75}
+body.har-mini main{padding-bottom:150px}
+.tv{position:fixed;inset:0;z-index:19;background:var(--bg);display:flex;flex-direction:column}
+.tv[hidden]{display:none}
+.tv .tvtopp{display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid rgba(127,127,127,.25)}
+.tv .tvtopp b{flex:1;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv .tvtopp button{min-height:44px;min-width:44px;font-size:15px}
+.tv .tvtekst{flex:1;overflow-y:auto;padding:16px 18px 190px;max-width:680px;width:100%;margin:0 auto;box-sizing:border-box;-webkit-overflow-scrolling:touch}
+.tv .tvtekst p{margin:0 0 14px;padding:6px 10px;border-radius:8px;line-height:1.55;font-size:17px;opacity:.55;transition:opacity .25s,background .25s;cursor:pointer}
+.tv .tvtekst p.ov{font-weight:700;font-size:18px}
+.tv .tvtekst p.les{opacity:1;background:rgba(240,190,40,.38);box-shadow:inset 4px 0 0 var(--gul)}
+.tv .tvtekst p.lest{opacity:.8}
+.tv .folg{position:fixed;left:50%;transform:translateX(-50%);bottom:130px;z-index:21;background:var(--gul);color:var(--gul-ink);border-radius:22px;padding:10px 18px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.tv .folg[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<template id="motor-dom">
+<main id="app"><p class="dempet">Laster …</p></main>
+<div class="tv" id="tv" hidden><div class="tvtopp"><b id="tv-navn"></b><button id="tv-lukk" aria-label="Lukk teksten">Lukk</button></div><div class="tvtekst" id="tv-tekst"></div><button class="folg" id="tv-folg" hidden>↓ Følg opplesningen</button></div>
+<div class="mini" id="mini" hidden><div class="inn">
+  <div class="topp"><button id="m-tilbake" aria-label="15 sekunder tilbake">−15</button><button class="pp" id="m-pp" aria-label="Spill av eller pause">▶</button><button id="m-frem" aria-label="30 sekunder frem">+30</button><span class="navn" id="m-navn"></span><button id="m-tekst" aria-label="Vis teksten mens han leser">Tekst</button><button id="m-fart" aria-label="Hastighet">1×</button></div>
+  <input type="range" id="m-pos" min="0" max="1000" value="0" aria-label="Posisjon i kapitlet">
+  <div class="tid"><span id="m-tid">0:00</span><span id="m-tot">0:00</span></div>
+</div></div>
+</template>
+<script>
+/* Rasmus skole – forsiden (læreplan og fremdrift). Øvingen for hvert fag ligger i motor.js og fag/<id>.js. */
+function startSkall(){
+"use strict";
+/* Et tema er enten en tekst (foreløpig liste, krysset følger plassnummeret) eller [id, merke, tittel] (fast ID, krysset følger kapitlet).
+   ov: id-en til fagfilen når faget har øving i appen. */
+var TRACKS=[
+{id:"matte",name:"Matte",goal:"Forkurs REA0012: 5 timers skriftlig eksamen uten notater, med enkel kalkulator",book:"Mattebok Y-veien + øve-app",
+ why:"Alt i ingeniørstudiet bygger på dette. Øv litt hver dag, og gå ett steg tilbake når noe ikke gir mening.",
+ src:"Temaene er hentet fra NTNUs emnebeskrivelse for REA0012F. Rekkefølgen er satt slik at hvert tema bygger på det forrige.",
+ mods:["Oppfriskning: tall, regnerekkefølge, brøk og potenser","Variabler og algebra","Likninger, likningssett og ulikheter","Funksjoner og grafer","Polynomer og rasjonale uttrykk","Geometri og trigonometri","Logaritmer og eksponentialfunksjoner","Grenseverdier og derivasjon","Funksjonsdrøfting","Trigonometriske likninger og funksjoner","Vektorregning","Integralregning","Følger og rekker","Kort innføring i Python"]},
+{id:"betong",ov:"betong",name:"Betongrehab",goal:"R-kurset (NFB) og ekspertnivå i faget",book:"Rehabilitering av betongkonstruksjoner + grunnbok, øving og lydbok",
+ why:"Dette er spesialiteten din. Lesing, lydbok og quiz tåler lengre pauser enn matte, så legg det etter matteøkten.",
+ src:"Temaene er kapitlene i grunnboken (G1–G11) og læreboken (kap. 1–23), hentet fra «Betongrehab – øving» 25.11.2026.",
+ mods:[["g1","G1","Hva er betongrehabilitering?"],["g2","G2","Betong og armering"],["g3","G3","Hvorfor armeringen ruster"],["g4","G4","Sjøvann, frost og andre skader"],["g5","G5","Å finne og beskrive skadene"],["g6","G6","Å velge riktig løsning"],["g7","G7","Reparasjonen steg for steg"],["g8","G8","Produktene du bruker offshore"],["g9","G9","Riss, injeksjon og overflatebeskyttelse"],["g10","G10","Kvalitet, HMS og veien videre"],["g11","G11","Betong fra blanding til ferdig støp"],["k1","Kap. 1","Rehabiliteringsfaget og prosessen"],["k2","Kap. 2","Betong og armering – det du må forstå"],["k3","Kap. 3","Nedbrytningsmekanismer"],["k4","Kap. 4","Tilstandskontroll og undersøkelsesmetoder"],["k5","Kap. 5","Dokumentasjon og klassifisering etter Statens vegvesen (V441)"],["k6","Kap. 6","Reparasjonsstrategi og NS-EN 1504-9"],["k7","Kap. 7","Forbehandling"],["k8","Kap. 8","Mekanisk reparasjon"],["k9","Kap. 9","Overflatebeskyttelse"],["k10","Kap. 10","Riss og injeksjon"],["k11","Kap. 11","Elektrokjemisk realkalisering og kloriduttrekk"],["k12","Kap. 12","Katodisk beskyttelse"],["k13","Kap. 13","Forsterkning av betongkonstruksjoner"],["k14","Kap. 14","Mapei-produktene – lest fra databladene"],["k15","Kap. 15","Mapei-systemer steg for steg"],["k16","Kap. 16","Kvalitetskontroll, dokumentasjon og HMS"],["k17","Kap. 17","Kontrakt, beskrivelse og måleregler"],["k18","Kap. 18","Caser – fra funn til ferdig reparasjon"],["k19","Kap. 19","Fordypning: korrosjon, hastighet og levetid"],["k20","Kap. 20","Fordypning: tiltak som virker – og tiltak som ikke gjør det"],["k21","Kap. 21","Utførelse: forskaling, armering, utstøping og herding"],["k22","Kap. 22","Betongsammensetning og produksjonskontroll"],["k23","Kap. 23","Sprøytebetong og sprøytemørtel"]]},
+{id:"drone",name:"Drone",goal:"Dronesertifikat, deretter inspeksjon med drone",book:"Dronebok (planlagt)",
+ why:"Lite stoff med eksamen i enden. Passer som lett tredjefag på slitne dager.",
+ src:"Kravene til sertifikat og flyging utenfor synsrekkevidde settes av Luftfartstilsynet. Sjekk gjeldende regler der før du melder deg opp.",
+ mods:["Regelverk: åpen og spesifikk kategori","Luftrom, kart og flyforbudssoner","Vær og meteorologi","Flyteknikk, batteri og ytelse","Menneskelige faktorer","Prosedyrer og risikovurdering","Personvern og forsikring","Sertifikat A1/A3: nettkurs og eksamen","Sertifikat A2: teorieksamen og egentrening","Inspeksjonsflyging og 3D-modellering"]},
+{id:"fysikk",name:"Fysikk",goal:"Grunnlag for Mekanikk 1 og Fysikk (IFYG1000)",book:"Fysikkdelen i Mattebok Y-veien",
+ why:"Krefter, moment og likevekt er matten brukt på virkelige ting, og er grunnlaget for alle konstruksjonsfagene.",
+ src:"Temalisten er et forslag til rekkefølge. De første fem temaene er viktigst før Mekanikk 1.",
+ mods:["Størrelser, enheter og måleusikkerhet","Bevegelse: fart og akselerasjon","Krefter og Newtons lover","Moment og likevekt","Arbeid, energi og effekt","Bevegelsesmengde","Trykk og væsker","Varme og temperatur","Elektrisitet"]},
+{id:"ndt",name:"NDT",goal:"NDT-sertifisering gjennom jobben",book:"NDT-grunnbok (planlagt)",
+ why:"Ligger nær betongrehab: begge handler om å finne og vurdere skader. Du kan lese teorien fra dag én, men selve sertifiseringen går gjennom arbeidsgiver.",
+ src:"Sertifisering skjer etter ISO 9712 og krever dokumentert praksis. Avklar metode og rekkefølge med Linjebygg.",
+ mods:["Hva NDT er, og hvordan sertifiseringen er bygd opp","Visuell inspeksjon (VT)","Magnetpulver (MT)","Penetrant (PT)","Ultralyd (UT)","Virvelstrøm (ET)","Radiografi (RT)","NDT på betong: overdekning, potensialmåling, georadar"]}
+];
+
+var PHASES=[
+{name:"Få rutinen på plass",when:"Nå – januar 2027",act:["matte","betong"],note:"Bare to fag. Målet er at økten blir en vane, både offshore og hjemme."},
+{name:"Dronesertifikat",when:"Januar – mars 2027",act:["matte","betong","drone"],note:"Droneteori som lett tredjefag. Ta eksamen og gjør deg ferdig."},
+{name:"Fysikk inn",when:"Mars – sommeren 2027",act:["matte","betong","fysikk"],note:"Drone er unnagjort, fysikk tar plassen. Søk opptak innen fristen."},
+{name:"Forkurs og eksamen",when:"Sommeren 2027",act:["matte","fysikk"],note:"Forkurset REA0012 med ukentlige tester, midtveisprøve og samlinger. Betongrehab hviler."},
+{name:"Bachelor",when:"Høsten 2027 – våren 2031",act:["betong","ndt"],note:"Emnene på studiet er hovedfagene. Betongrehab holdes ved like, og NDT tas når jobben åpner for det."}
+];
+
+var BACH=[
+{y:"1. år",sem:[
+ {s:"Høst",c:[["REA0012F","Forkurs i matematikk for Tres og y-vei","0","Mattebok Y-veien dekker hele emnet"],["REA0021","Forkurs i fysikk for TRES","0","Fysikkdelen i matteboken"],["BYGG1101","Byggteknikk og BIM","7,5","Fagbrevet og Revit-erfaringen din"],["MEKG1101","Mekanikk 1","7,5","Fysikk: krefter, moment og likevekt"]]},
+ {s:"Vår",c:[["SMF0002","Kommunikasjon og norsk for Y-vei","0",""],["BYGG1201","Konstruksjonsmaterialer","7,5","Betongrehab-boken gir deg et forsprang på betong og stål"],["BYGL1210","Geomatikk","7,5","Drone og 3D-modellering"]]}]},
+{y:"2. år",sem:[
+ {s:"Høst",c:[["BYGG2101","Konstruksjons- og lastlære","7,5","Mekanikk 1"],["IMAG1002F","Matematikk for ingeniørfag 1","7,5","Matte: derivasjon og integrasjon"],["INGG1002","Programmering, numerikk og sikkerhet","7,5","Python-innføringen i forkurset"]]},
+ {s:"Vår",c:[["IFYG1000","Fysikk","7,5","Fysikk"],["IMAG2023","Matematikk for ingeniørfag 2 C","7,5","Matematikk 1"]]}]},
+{y:"3. år",sem:[
+ {s:"Høst",c:[["EXPH0650","Examen philosophicum for ingeniørfag","7,5",""],["ISTG1002","Statistikk","7,5","Matte: følger, rekker og funksjoner"]]},
+ {s:"Vår",c:[["BYGG2253","Konstruksjonsanalyse","7,5","Mekanikk og lastlære"],["BYGG2254","Betongkonstruksjoner","7,5","Betongrehab + mekanikk. Her møtes de to bøkene dine"],["BYGG2255","Trekonstruksjoner","7,5","Mekanikk og lastlære"],["BYGG2256","Stålkonstruksjoner","7,5","Mekanikk og lastlære"]]}]},
+{y:"4. år",sem:[
+ {s:"Høst",c:[["BYGG2910","Bacheloroppgave, del 1 av 2","","Naturlig tema: inspeksjon eller rehabilitering av betong"]],
+  valg:["Organisasjon og ledelse","Bedriftsøkonomi","Prosjektledelse","Fleretasjes bygninger","Universell utforming","Estetikk, byggeskikk og stedskvalitet","Matematikk for ingeniørfag 3 B","Sirkulære trebygg","Digitalisering av ingeniørfaglige prosesser","Digitale tvillinger og byggeledelse","Skann til BIM","Landmåling"]},
+ {s:"Vår",c:[["BYGG2910","Bacheloroppgave, del 2 av 2","22,5",""],["INGG2301","Ingeniørfaglig systemtenkning","7,5",""]]}]}
+];
+
+var BOOKS=[
+["Rehabilitering av betongkonstruksjoner","Betongrehab, R-kurset","ok","Læreboken. Finnes, med øving og lydbok."],
+["Betongrehab grunnbok","Betongrehab","ok","Den enklere innføringen. Finnes."],
+["Mattebok Y-veien","Forkurs REA0012 og fysikk","work","Algebra til R2 pluss fysikk i én bok, med øve-app. Under arbeid."],
+["Dronebok","Sertifikat og inspeksjonsflyging","plan","Skrives før fase 2. Regelverk må hentes fra Luftfartstilsynet."],
+["Mekanikk 1","MEKG1101","plan","Skrives våren 2027, bygger på fysikkdelen."],
+["Konstruksjonsmaterialer","BYGG1201","plan","Skrives høsten 2027."],
+["Matematikk for ingeniørfag 1 og 2 C","IMAG1002F, IMAG2023","plan","Fortsettelsen av matteboken."],
+["Programmering med Python","INGG1002","plan",""],
+["Fysikk for ingeniører","IFYG1000","plan",""],
+["Konstruksjons- og lastlære","BYGG2101","plan",""],
+["Statistikk","ISTG1002","plan",""],
+["Konstruksjonsanalyse","BYGG2253","plan",""],
+["Betong-, tre- og stålkonstruksjoner","BYGG2254, BYGG2255, BYGG2256","plan","Tre bøker etter samme mal. Betongboken først."],
+["NDT-grunnbok","NDT-sertifisering","plan","Skrives når metoden er avklart med Linjebygg."]
+];
+
+var WEEK={
+ offshore:{title:"Offshore, 12-timers skift",rows:[["Matte","30–45 min hver dag, før skift eller rett etter"],["Betongrehab","20–30 min annenhver dag, lydbok eller øving"],["Tredje fag","2 korte økter i uken"],["Regel","Hopper du over noe, hopp over tredjefaget. Aldri matten."]]},
+ hjemme:{title:"Hjemme, friperiode",rows:[["Matte","60–90 min, 5 dager i uken, når hodet er friskt"],["Betongrehab","45 min, 3 dager i uken"],["Tredje fag","2 økter på 45 min"],["Regel","Én hel fridag i uken. Korte økter med full konsentrasjon slår lange."]]}
+};
+
+var STATUS={ok:["Ferdig","ok"],work:["Under arbeid","work"],plan:["Planlagt",""]};
+
+/* ---------- lagring: læreplanen lagres på enheten ---------- */
+var KEY="rasmus-skole-plan";
+var state={checks:{},phase:0,mode:"hjemme"};
+try{
+  var d=JSON.parse(localStorage.getItem(KEY)||"null");
+  if(d&&typeof d==="object"){
+    if(d.checks&&typeof d.checks==="object")state.checks=d.checks;
+    if(typeof d.phase==="number"&&d.phase>=0&&d.phase<PHASES.length)state.phase=d.phase;
+    if(d.mode==="offshore"||d.mode==="hjemme")state.mode=d.mode;
+  }
+}catch(e){}
+function touch(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+
+/* ---------- helpers ---------- */
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+function track(id){for(var i=0;i<TRACKS.length;i++)if(TRACKS[i].id===id)return TRACKS[i]}
+function key(t,i){var m=t.mods[i];return t.id+":"+(typeof m==="string"?i:m[0])}
+function mfull(t,i,num){var m=t.mods[i];return typeof m==="string"?(num?(i+1)+". ":"")+m:m[1]+" · "+m[2]}
+function done(t){var n=0;for(var i=0;i<t.mods.length;i++)if(state.checks[key(t,i)])n++;return n}
+function next(t){for(var i=0;i<t.mods.length;i++)if(!state.checks[key(t,i)])return i;return -1}
+function bar(n,of){var p=of?Math.round(n/of*100):0;return '<div class="row"><div class="bar" style="flex:1"><i style="width:'+p+'%"></i></div><span class="pct">'+n+'/'+of+'</span></div>'}
+function chk(id,html){return '<label class="chk"><input type="checkbox" id="c-'+esc(id)+'" data-id="'+esc(id)+'"'+(state.checks[id]?" checked":"")+'><span class="t">'+html+'</span></label>'}
+function ovKnapp(t){return t.ov?'<button class="btn" data-ov="'+esc(t.ov)+'">Åpne øving</button>':'<p class="muted">Øving er ikke lagt inn i appen ennå.</p>'}
+
+/* ---------- views ---------- */
+function vNa(){
+  var ph=PHASES[state.phase]||PHASES[0], h='';
+  h+='<div class="top"><h1>Rasmus skole</h1><p class="sub">Fra betongarbeider til byggingeniør med spesialitet i inspeksjon og rehabilitering.</p></div><div class="stack">';
+  h+='<section class="card lead"><div class="row"><h2>Fase '+(state.phase+1)+': '+esc(ph.name)+'</h2><span class="pill work">'+esc(ph.when)+'</span></div><p class="small">'+esc(ph.note)+'</p>';
+  h+='<div class="row"><label class="muted" for="phase">Bytt fase</label><select id="phase">';
+  PHASES.forEach(function(p,i){h+='<option value="'+i+'"'+(i===state.phase?" selected":"")+'>'+(i+1)+'. '+esc(p.name)+'</option>'});
+  h+='</select></div></section>';
+  ph.act.forEach(function(id){
+    var t=track(id), i=next(t);
+    h+='<section class="card"><div class="row"><h2>'+esc(t.name)+'</h2><span class="muted">'+esc(t.book)+'</span></div>'+bar(done(t),t.mods.length);
+    if(i>=0)h+='<div><p class="muted">Neste tema</p><ul class="list"><li>'+chk(key(t,i),'<span class="n">'+esc(mfull(t,i,false))+'</span>')+'</li></ul></div>';
+    else h+='<p class="note"><b>Alle temaer er krysset av.</b> Repeter med blandede oppgaver frem til eksamen.</p>';
+    h+=ovKnapp(t)+'</section>';
+  });
+  var w=WEEK[state.mode]||WEEK.hjemme;
+  h+='<section class="card"><div class="row"><h2>Denne uken</h2><div class="seg" role="group" aria-label="Hvor er du"><button id="m-offshore" data-mode="offshore" aria-pressed="'+(state.mode==="offshore")+'">Offshore</button><button id="m-hjemme" data-mode="hjemme" aria-pressed="'+(state.mode==="hjemme")+'">Hjemme</button></div></div><p class="muted">'+esc(w.title)+'</p><dl class="kv">';
+  w.rows.forEach(function(r){h+='<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>'});
+  h+='</dl></section>';
+  h+='<section class="card"><h2>Viktige datoer</h2><dl class="kv"><dt>15. april 2027</dt><dd>Søknadsfrist for studiet</dd><dt>Sommeren 2027</dt><dd>Forkurs i matematikk, eksamen tidlig i august</dd><dt>August 2027</dt><dd>Studiestart og oppstartssamling i Gjøvik</dd></dl><p class="check">Y-vei søkes lokalt hos NTNU, ikke gjennom Samordna opptak. Bekreft fristen og datoene for 2027 med NTNU. Datoene her følger opplegget for 2026.</p></section>';
+  h+='<p class="muted">Læreplanen lagres på denne enheten. Versjon '+esc(window.RS.versjon)+'.</p>';
+  return h+'</div>';
+}
+function vFag(){
+  var h='<div class="top"><h1>Fag</h1><p class="sub">Alle fagene er åpne fra start, med temaer i den rekkefølgen de bygger på hverandre. Bacheloren åpner når matteforkurset er fullført. Kryss av når du kan forklare temaet uten å se i boken.</p></div><div class="stack">';
+  TRACKS.forEach(function(t){
+    h+='<section class="card"><div class="row"><h2>'+esc(t.name)+'</h2><span class="pill ok">Åpent nå</span></div>'+bar(done(t),t.mods.length);
+    h+='<dl class="kv"><dt>Mål</dt><dd>'+esc(t.goal)+'</dd><dt>Bok</dt><dd>'+esc(t.book)+'</dd></dl><p class="small">'+esc(t.why)+'</p>'+ovKnapp(t);
+    h+='<details'+(PHASES[state.phase].act.indexOf(t.id)>=0&&t.mods.length<=15?" open":"")+'><summary>Temaer</summary><ul class="list">';
+    t.mods.forEach(function(m,i){h+='<li>'+chk(key(t,i),'<span class="n">'+esc(mfull(t,i,true))+'</span>')+'</li>'});
+    h+='</ul></details><p class="check">'+esc(t.src)+'</p></section>';
+  });
+  return h+'</div>';
+}
+function vPlan(){
+  var h='<div class="top"><h1>Plan</h1><p class="sub">Fem faser frem til ferdig bachelor. Aldri mer enn tre fag samtidig.</p></div><div class="stack"><section class="card">';
+  PHASES.forEach(function(p,i){
+    h+='<div class="phase'+(i===state.phase?" on":"")+'"><span class="dot">'+(i+1)+'</span><div class="b"><div class="row"><h3>'+esc(p.name)+'</h3><span class="muted">'+esc(p.when)+'</span></div><p class="small">'+esc(p.note)+'</p><div class="row" style="justify-content:flex-start">';
+    p.act.forEach(function(id){h+='<span class="pill">'+esc(track(id).name)+'</span>'});
+    h+='</div></div></div>';
+  });
+  h+='</section><section class="card"><h2>Slik jobber du</h2><ul class="list">'+
+   ['Matte hver dag. Den forfaller raskest uten øving.','Maks tre fag samtidig, og det tredje skal være lettere enn de to andre.','Test deg selv: løs oppgaver og forklar stoffet uten boken.','Gå ett steg tilbake når noe er uforståelig. Hullet ligger nesten alltid i grunnlaget.','Bare én lærebok lages om gangen, og den skrives semesteret før du trenger den.'].map(function(s){return '<li style="padding:9px 0">'+esc(s)+'</li>'}).join('')+
+   '</ul></section><section class="card"><h2>Tidsrammene er et forslag</h2><p class="small">Fasene er lagt opp etter studiestart høsten 2027 og 2/4-rotasjon. Går rutinen bra, kan du gå raskere frem. Blir det for mye, behold matten og kutt tredjefaget.</p></section></div>';
+  return h;
+}
+function vBach(){
+  var h='<div class="top"><h1>Bachelor</h1><p class="sub">Byggkonstruksjoner, nett- og samlingsbasert over fire år, NTNU Gjøvik. Y-vei, studieretning konstruksjonsteknikk.</p></div><div class="stack">';
+  h+='<p class="check">Emnene er hentet fra NTNUs studieplan for kull 2026. Du starter i 2027, og planen for ditt kull er ikke lagt ut ennå, så emner og rekkefølge kan endre seg.</p>';
+  var mt=track("matte"), md=done(mt), isOpen=md===mt.mods.length;
+  h+='<section class="card lead"><div class="row"><h2>'+(isOpen?'Bacheloren er åpen':'Låst til matteforkurset er fullført')+'</h2><span class="pill '+(isOpen?'ok':'warn')+'">'+(isOpen?'Åpen':'Låst')+'</span></div>'+bar(md,mt.mods.length)+'<p class="small">'+(isOpen?'Alle mattetemaene er krysset av. Emnene under er neste steg.':'Fullfør Mattebok Y-veien og bestå forkurset REA0012 først. Emnene under viser det som kommer.')+'</p></section>';
+  BACH.forEach(function(y,yi){
+    h+='<section class="card"><h2>'+esc(y.y)+'</h2>';
+    y.sem.forEach(function(s,si){
+      h+='<div><p class="muted">'+esc(s.s)+'</p><ul class="list">';
+      s.c.forEach(function(c,ci){
+        h+='<li>'+chk("b:"+yi+":"+si+":"+ci,'<span class="course"><span class="n">'+esc(c[1])+'</span><span class="sp">'+(c[2]?esc(c[2])+' sp':'')+'</span><span class="code">'+esc(c[0])+'</span><span></span>'+(c[3]?'<span class="prep">Forberedes av: '+esc(c[3])+'</span>':'')+'</span>')+'</li>';
+      });
+      h+='</ul>';
+      if(s.valg)h+='<details><summary>Valgemner dette semesteret</summary><p class="small">'+s.valg.map(esc).join(', ')+'. NTNU viser flere enn disse.</p></details>';
+      h+='</div>';
+    });
+    h+='</section>';
+  });
+  h+='<p class="check">To ting å avklare med NTNU: om Y-vei-studenter må ta fysikkforkurset REA0021 (det står i Y-vei-tabellen, men heter «for TRES»), og hvilket år Konstruksjons- og lastlære tas (studieplanen viser emnet både i 2. og 3. år).</p>';
+  h+='<section class="card"><h2>Om studiet</h2><dl class="kv"><dt>Samlinger</dt><dd>Oppstartssamling, deretter vanligvis én samling per semester i Gjøvik. Labarbeid gjøres der.</dd><dt>Eksamen</dt><dd>På campus i Gjøvik, eller søk om skriftlig eksamen utenfor campus.</dd><dt>Tempo</dt><dd>Du kan lage individuell utdanningsplan og forlenge eller forkorte studietiden.</dd></dl></section>';
+  return h+'</div>';
+}
+function vBok(){
+  var h='<div class="top"><h1>Bøker</h1><p class="sub">Lærebøkene vi lager. Hver bok får samme oppsett som betongrehab: bok, øving og feiljakt før den tas i bruk.</p></div><div class="stack"><section class="card"><ul class="list">';
+  BOOKS.forEach(function(b){
+    var s=STATUS[b[2]];
+    h+='<li style="padding:11px 0"><div class="row"><h3>'+esc(b[0])+'</h3><span class="pill '+s[1]+'">'+s[0]+'</span></div><p class="muted">'+esc(b[1])+(b[3]?' · '+esc(b[3]):'')+'</p></li>';
+  });
+  h+='</ul></section><p class="check">NTNU har eget pensum i hvert emne. Bøkene våre er forberedelse og støtte, og må rettes inn mot pensumlisten når du får den. Fag som exphil og kommunikasjon trenger ingen egen bok.</p></div>';
+  return h;
+}
+
+var VIEWS={"na":["Nå",vNa],"fag":["Fag",vFag],"plan":["Plan",vPlan],"bachelor":["Bachelor",vBach],"boker":["Bøker",vBok]};
+function cur(){var k=(location.hash||"").replace("#","");return VIEWS[k]?k:"na"}
+function render(keep){
+  var k=cur(), y=window.scrollY, h=VIEWS[k][1]();
+  h+='<nav class="tabs" aria-label="Sider"><div class="in">';
+  Object.keys(VIEWS).forEach(function(v){h+='<a href="#'+v+'"'+(v===k?' aria-current="page"':'')+'>'+VIEWS[v][0]+'</a>'});
+  h+='</div></nav>';
+  document.getElementById("app").innerHTML=h;
+  window.scrollTo(0,keep?y:0);
+}
+document.addEventListener("change",function(e){
+  var t=e.target;
+  if(t.matches&&t.matches("input[data-id]")){if(t.checked)state.checks[t.getAttribute("data-id")]=true;else delete state.checks[t.getAttribute("data-id")];touch();render(true)}
+  else if(t.id==="phase"){state.phase=parseInt(t.value,10)||0;touch();render(true)}
+});
+document.addEventListener("click",function(e){
+  var t=e.target;
+  if(t.getAttribute&&t.getAttribute("data-mode")){state.mode=t.getAttribute("data-mode");touch();render(true)}
+  else if(t.getAttribute&&t.getAttribute("data-ov"))window.RS.apneFag(t.getAttribute("data-ov"));
+});
+window.addEventListener("hashchange",function(){render(false)});
+render(false);
+}
+</script>
+<script>
+/* ---------- oppstart: forside eller fag ---------- */
+(function(){
+  "use strict";
+  var FAG={betong:"fag/betong.js"};   // fag som har øving i appen
+  var h=location.hostname;
+  var PAGES=/(^|\.)github\.io$/.test(h)||h==="localhost"||h==="127.0.0.1";   // GitHub-utgaven: virker uten nett, uten Claude-funksjoner
+  window.__OFFLINE=PAGES;
+  if(PAGES&&!window.claude)window.claude={use:async function(){var e=new Error("unsupported");e.code="unsupported";throw e}};
+  function les(){
+    try{var v=localStorage.getItem("rs-fag");if(v)return v}catch(e){}
+    return (window.name||"").indexOf("rs-fag:")===0?window.name.slice(7):"";
+  }
+  function sett(v){
+    try{if(v)localStorage.setItem("rs-fag",v);else localStorage.removeItem("rs-fag")}catch(e){}
+    window.name=v?"rs-fag:"+v:"";
+  }
+  function last(src,ok,feil){var s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=feil||function(){};document.head.appendChild(s)}
+  window.RS={
+    versjon:"27.11.2026 nr. 1",
+    apneFag:function(id){if(!FAG[id])return;sett(id);location.hash="";location.reload()},
+    tilForside:function(){sett("");location.hash="fag";location.reload()}
+  };
+  if(PAGES&&"serviceWorker" in navigator)navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(function(r){r.update()}).catch(function(){});
+  var id=les();
+  if(id&&FAG[id]){
+    last(FAG[id],function(){
+      document.getElementById("css-skall").remove();
+      document.getElementById("css-motor").media="all";
+      document.title=window.RS_FAG_DATA.tittel+" – Rasmus skole";
+      document.body.innerHTML=document.getElementById("motor-dom").innerHTML;
+      last("motor.js",function(){if(PAGES)last("offline.js")});
+    },function(){sett("");startSkall()});
+  }else{
+    if(id)sett("");
+    startSkall();
+  }
+})();
+</script>
+</body>
+</html>
