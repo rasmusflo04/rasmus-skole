@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rasmus skole">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="ikon-180.png">
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="data:,">
@@ -582,7 +582,7 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
     harBok:function(id){return !!BOK[id]},
     bok:hentBok,
     tryggHtml:tryggHtml,
-    versjon:"27.11.2026 nr. 7",
+    versjon:"27.11.2026 nr. 8",
     synk:PAGES?synk:null,
     apneFag:function(id){if(!FAG[id])return;sett(id);location.hash="";location.reload()},
     tilForside:function(){sett("");location.hash="fag";location.reload()}
