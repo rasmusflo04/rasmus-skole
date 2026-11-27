@@ -257,6 +257,9 @@ function kapittel(nr) {
     ${lydFor(nr) ? `<div class="kort" style="margin:14px 0"><b>Lytt til kapitlet</b>
       <p class="dempet liten" style="margin:4px 0 12px">${min(lydFor(nr).sek)}. ${lytteStatus(nr)} ${(MCQ[nr] || []).length ? "Når kapitlet er ferdig lest, starter prøven av seg selv." : "Når kapitlet er ferdig lest, går appen videre til neste kapittel."}</p>
       <div class="lytt"><button class="hoved" id="lytt">${S.lyd && S.lyd[lydId(nr)] && S.lyd[lydId(nr)].pos > 5 ? "Fortsett å lytte" : "Lytt"}</button>${S.lyd && S.lyd[lydId(nr)] && S.lyd[lydId(nr)].pos > 5 ? `<button class="sek" id="lyttstart">Fra start</button>` : ""}</div></div>` : ""}
+    ${window.RS.harBok(FAG.id) ? `<div class="kort" style="margin:14px 0"><b>Les kapitlet</b>
+      <p class="dempet liten" style="margin:4px 0 12px" id="les-info">Teksten fra ${esc(FAG.bok)}.</p>
+      <button class="${lydFor(nr) ? "sek" : "hoved"}" id="les">Les</button></div>` : ""}
     ${k.mal.length ? `<details open><summary>Læringsmål</summary><ul class="pkt">${k.mal.map(m => `<li>${esc(m)}</li>`).join("")}</ul></details>` : ""}
     ${k.punkter.length ? `<details><summary>Det viktigste (oppsummering)</summary><ul class="pkt">${k.punkter.map(m => `<li>${esc(m)}</li>`).join("")}</ul></details>` : ""}
     ${(MCQ[nr] || []).length ? `<div class="kort" style="margin-top:14px"><b>Kapittelprøve</b>
@@ -272,6 +275,7 @@ function kapittel(nr) {
       </div>
       <button class="tilbake liten" id="null" style="margin-top:8px">Nullstill fremgang for kapitlet</button></div>` : ""}`;
   app.querySelector("#tilbake").onclick = () => { location.hash = ""; };
+  const lesKnapp = app.querySelector("#les"); if (lesKnapp) lesKnapp.onclick = () => les(nr);
   const tb = app.querySelector("#test"); if (tb) tb.onclick = () => startTest(nr);
   const lb = app.querySelector("#lytt"); if (lb) lb.onclick = () => spill(nr);
   const ls = app.querySelector("#lyttstart"); if (ls) ls.onclick = () => spill(nr, true);
@@ -647,6 +651,25 @@ window.__tekst = { visTekst, lukkTekst, finnAvsnitt, get tilstand() { return { i
 
 
 // ---------- ruting og oppstart ----------
+// Lesevisning: kapitlet fra boken. Teksten kommer fra bok/<fag> og vises bare når kapitlet er levert.
+async function les(nr) {
+  const info = app.querySelector("#les-info");
+  if (info) info.textContent = "Henter boken …";
+  let r;
+  try { r = await window.RS.bok(FAG.id); } catch (_) { r = { feil: "Fikk ikke hentet boken. Første gang må enheten ha nett." }; }
+  const kap = r && r.bok && r.bok.kapitler.find(x => String(x.nr) === String(nr));
+  if (!kap) { if (info) info.textContent = (r && r.feil) || "Dette kapitlet er ikke lagt inn i appen ennå."; return; }
+  app.innerHTML = `
+    <button class="tilbake" id="tilbake">← Tilbake til kapitlet</button>
+    <p class="dempet liten" style="margin:0">${esc(r.bok.tittel)}${r.bok.versjon ? " · versjon " + esc(r.bok.versjon) : ""}</p>
+    <h1>${erG(nr) ? "Grunnkurs " + nr.slice(1) : nr}. ${esc(kap.tittel)}</h1>
+    <article class="les" id="lesetekst"></article>
+    <button class="sek" id="tilbake2">← Tilbake til kapitlet</button>`;
+  app.querySelector("#lesetekst").appendChild(window.RS.tryggHtml(kap.html));
+  app.querySelector("#tilbake").onclick = app.querySelector("#tilbake2").onclick = () => kapittel(nr);
+  window.scrollTo(0, 0);
+}
+
 function rute() {
   const m = location.hash.match(/^#kap-(G?\d+)$/);
   prøve = null;

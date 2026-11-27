@@ -6,6 +6,7 @@
 - `motor.js` – øvemotoren, felles for alle fag. Bygd fra «Betongrehab – øving».
 - `fag/<id>.js` – innholdet for ett fag. Foreløpig bare `betong`.
 - `offline.js` og `sw.js` – nedlasting av lyd og bruk uten nett.
+- `bok/<id>.bin` – boktekst, kryptert. Lages med `verktoy/krypter-bok.mjs`. Ukryptert boktekst og boknøkkelen skal aldri inn i dette repoet.
 
 Lydfilene for betongrehab hentes foreløpig fra `rasmusflo04/betongrehab`.
 

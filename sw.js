@@ -1,6 +1,6 @@
 // Service worker for Rasmus skole. Appen lagrer seg selv; lyd lagres når du trykker «Last ned alt» i et fag.
 // Lydcachene eies av fagene (navnet står i fag/<id>.js) og ryddes ikke her.
-const APP = "rs-app-v5";
+const APP = "rs-app-v6";
 const SKALL = ["./", "index.html", "motor.js", "offline.js", "fag/betong.js", "fag/drone.js", "manifest.webmanifest", "ikon-192.png", "ikon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(APP).then(c => c.addAll(SKALL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("rs-app-") && k !== APP).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

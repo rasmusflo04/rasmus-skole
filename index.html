@@ -172,6 +172,15 @@ body.har-mini main{padding-bottom:150px}
 .tv .folg{position:fixed;left:50%;transform:translateX(-50%);bottom:130px;z-index:21;background:var(--gul);color:var(--gul-ink);border-radius:22px;padding:10px 18px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 .tv .folg[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* lesevisning: boktekst */
+.les{font-size:17px;line-height:1.65;margin:10px 0 24px}
+.les h2{font-size:21px;margin:28px 0 8px}.les h3{font-size:18px;margin:22px 0 6px;font-weight:700}
+.les p{margin:0 0 14px}.les ul,.les ol{margin:0 0 14px;padding-left:22px}.les li{margin:4px 0}
+.les table{border-collapse:collapse;font-size:15px;margin:0 0 16px;display:block;overflow-x:auto;max-width:100%}
+.les th,.les td{border:1px solid var(--linje);padding:6px 8px;text-align:left;vertical-align:top}
+.les img{max-width:100%;height:auto}.les figure{margin:0 0 16px}.les figcaption{font-size:14px;color:var(--dempet)}
+.les blockquote{margin:0 0 14px;padding:8px 14px;border-left:3px solid var(--gul);background:var(--flate);border-radius:0 8px 8px 0}
+.les blockquote p:last-child{margin-bottom:0}.les a{color:inherit}
 </style>
 </head>
 <body>
@@ -299,6 +308,7 @@ async function planSynk(){
   try{
     var r=await sy.les("plan");
     if(r.exists)flettPlan(r.data);
+    try{await sy.boknokkel()}catch(e){}
     if(!r.exists||JSON.stringify(r.data)!==JSON.stringify(state))await sy.skriv("plan",state,function(d){flettPlan(d);return state});
     var n=new Date();synkStatus="Sist synket kl. "+("0"+n.getHours()).slice(-2)+"."+("0"+n.getMinutes()).slice(-2)+".";
   }catch(e){synkStatus=navigator.onLine===false?"Ikke synket: enheten er uten nett. Endringene sendes når nettet er tilbake.":"Ikke synket: GitHub svarte med en feil ("+esc(e&&e.message||"ukjent")+").";}
@@ -450,11 +460,25 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
   window.__OFFLINE=PAGES;
   /* ---------- synk mellom enheter (bare GitHub-utgaven) ----------
      Fremdriften lagres som små JSON-filer i et privat repo på GitHub-kontoen. Nøkkelen ligger bare på denne enheten. */
-  var SK="rs-synk", sha={};
+  var SK="rs-synk", BK="rs-boknokkel", sha={};
   var synk={
     konfig:function(){try{var c=JSON.parse(localStorage.getItem(SK)||"null");return c&&c.repo&&c.token?c:null}catch(e){return null}},
     sett:function(repo,token){try{localStorage.setItem(SK,JSON.stringify({repo:repo,token:token}))}catch(e){}},
-    fjern:function(){try{localStorage.removeItem(SK)}catch(e){}},
+    fjern:function(){try{localStorage.removeItem(SK);localStorage.removeItem(BK)}catch(e){}},
+    /* Boknøkkelen åpner de krypterte bøkene. Den ligger i det private synk-repoet og lages av den første enheten som kobler til. */
+    boknokkel:async function(){
+      try{var k=localStorage.getItem(BK);if(k)return k}catch(e){}
+      if(!synk.konfig())return null;
+      var r=await synk.les("boknokkel");
+      if(!r.exists||!r.data||!r.data.k){
+        var b=crypto.getRandomValues(new Uint8Array(32)),t="";for(var i=0;i<b.length;i++)t+=String.fromCharCode(b[i]);
+        await synk.skriv("boknokkel",{k:btoa(t)},function(d){return d});
+        r=await synk.les("boknokkel");
+      }
+      if(!r.exists||!r.data||!r.data.k)return null;
+      try{localStorage.setItem(BK,r.data.k)}catch(e){}
+      return r.data.k;
+    },
     kall:function(metode,sti,kropp,c){
       c=c||synk.konfig();
       return fetch("https://api.github.com/repos/"+c.repo+sti,{method:metode,cache:"no-store",headers:{"Accept":"application/vnd.github+json","Authorization":"Bearer "+c.token,"X-GitHub-Api-Version":"2022-11-28"},body:kropp?JSON.stringify(kropp):undefined});
@@ -509,8 +533,56 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
     window.name=v?"rs-fag:"+v:"";
   }
   function last(src,ok,feil){var s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=feil||function(){};document.head.appendChild(s)}
+  /* ---------- bøker ----------
+     GitHub-utgaven: bok/<fag>.bin, kryptert. Claude-utgaven: bok/<fag>.json, siden den siden er privat. */
+  var BOK={drone:1};   // fag som har boktekst i appen
+  var bokMinne={};
+  async function hentBok(id){
+    if(bokMinne[id])return bokMinne[id];
+    var res;
+    if(!PAGES){
+      var r=await fetch("bok/"+id+".json");if(!r.ok)throw new Error("bok");
+      res={bok:await r.json()};
+    }else{
+      var k=null;try{k=await synk.boknokkel()}catch(e){}
+      if(!k)return{feil:synk.konfig()?"Fikk ikke hentet boknøkkelen. Åpne appen med nett én gang.":"Bøkene er låst på denne enheten. Koble til synk nederst på forsiden, så åpnes de."};
+      var r2=await fetch("bok/"+id+".bin");
+      if(r2.status===404)return{feil:"Boken er ikke lagt ut i denne utgaven ennå."};
+      if(!r2.ok)throw new Error("bok");
+      var buf=new Uint8Array(await r2.arrayBuffer()), raa=atob(k), kb=new Uint8Array(raa.length);
+      for(var i=0;i<raa.length;i++)kb[i]=raa.charCodeAt(i);
+      try{
+        var key=await crypto.subtle.importKey("raw",kb,"AES-GCM",false,["decrypt"]);
+        var klar=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.slice(4,16)},key,buf.slice(16));
+        res={bok:JSON.parse(new TextDecoder().decode(klar))};
+      }catch(e){return{feil:"Boken lar seg ikke åpne med nøkkelen på denne enheten. Den må krypteres på nytt av app-chatten."}}
+    }
+    bokMinne[id]=res;return res;
+  }
+  /* Boktekst kommer som HTML. Bare disse merkene og attributtene slipper gjennom. */
+  var MERKER={H2:1,H3:1,H4:1,P:1,UL:1,OL:1,LI:1,STRONG:1,EM:1,B:1,I:1,SUP:1,SUB:1,CODE:1,BR:1,BLOCKQUOTE:1,TABLE:1,THEAD:1,TBODY:1,TR:1,TH:1,TD:1,FIGURE:1,FIGCAPTION:1,IMG:1,A:1,DIV:1,SPAN:1};
+  function tryggHtml(html){
+    var kilde=new DOMParser().parseFromString("<body>"+String(html||"")+"</body>","text/html").body, ut=document.createDocumentFragment();
+    (function kopier(fra,til){
+      for(var n=fra.firstChild;n;n=n.nextSibling){
+        if(n.nodeType===3){til.appendChild(document.createTextNode(n.nodeValue));continue}
+        if(n.nodeType!==1)continue;
+        if(!MERKER[n.tagName]){if(n.tagName!=="SCRIPT"&&n.tagName!=="STYLE")kopier(n,til);continue}
+        var e=document.createElement(n.tagName);
+        if(n.id&&/^[\w-]+$/.test(n.id))e.id="bok-"+n.id;
+        if(n.tagName==="IMG"){var src=n.getAttribute("src")||"";if(!/^data:image\/(png|jpeg|webp|gif|svg\+xml)[;,]/.test(src))continue;e.src=src;e.alt=n.getAttribute("alt")||""}
+        if(n.tagName==="A"){var href=n.getAttribute("href")||"";if(/^https:\/\//.test(href)){e.href=href;e.target="_blank";e.rel="noopener"}}
+        if(n.tagName==="TD"||n.tagName==="TH"){var cs=parseInt(n.getAttribute("colspan"),10),rs=parseInt(n.getAttribute("rowspan"),10);if(cs>1&&cs<30)e.colSpan=cs;if(rs>1&&rs<200)e.rowSpan=rs}
+        kopier(n,e);til.appendChild(e);
+      }
+    })(kilde,ut);
+    return ut;
+  }
   window.RS={
-    versjon:"27.11.2026 nr. 5",
+    harBok:function(id){return !!BOK[id]},
+    bok:hentBok,
+    tryggHtml:tryggHtml,
+    versjon:"27.11.2026 nr. 6",
     synk:PAGES?synk:null,
     apneFag:function(id){if(!FAG[id])return;sett(id);location.hash="";location.reload()},
     tilForside:function(){sett("");location.hash="fag";location.reload()}
@@ -525,6 +597,7 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
       document.title=window.RS_FAG_DATA.tittel+" – Rasmus skole";
       document.body.innerHTML=document.getElementById("motor-dom").innerHTML;
       last("motor.js",function(){if(PAGES)last("offline.js")});
+      if(BOK[id])hentBok(id).catch(function(){});   // hentes med en gang, så boken ligger klar uten nett
     },function(){sett("");startSkall()});
   }else{
     if(id)sett("");
