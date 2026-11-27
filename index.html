@@ -200,7 +200,7 @@ var TRACKS=[
  why:"Dette er spesialiteten din. Lesing, lydbok og quiz tåler lengre pauser enn matte, så legg det etter matteøkten.",
  src:"Temaene er kapitlene i grunnboken (G1–G11) og læreboken (kap. 1–23), hentet fra «Betongrehab – øving» 25.11.2026.",
  mods:[["g1","G1","Hva er betongrehabilitering?"],["g2","G2","Betong og armering"],["g3","G3","Hvorfor armeringen ruster"],["g4","G4","Sjøvann, frost og andre skader"],["g5","G5","Å finne og beskrive skadene"],["g6","G6","Å velge riktig løsning"],["g7","G7","Reparasjonen steg for steg"],["g8","G8","Produktene du bruker offshore"],["g9","G9","Riss, injeksjon og overflatebeskyttelse"],["g10","G10","Kvalitet, HMS og veien videre"],["g11","G11","Betong fra blanding til ferdig støp"],["k1","Kap. 1","Rehabiliteringsfaget og prosessen"],["k2","Kap. 2","Betong og armering – det du må forstå"],["k3","Kap. 3","Nedbrytningsmekanismer"],["k4","Kap. 4","Tilstandskontroll og undersøkelsesmetoder"],["k5","Kap. 5","Dokumentasjon og klassifisering etter Statens vegvesen (V441)"],["k6","Kap. 6","Reparasjonsstrategi og NS-EN 1504-9"],["k7","Kap. 7","Forbehandling"],["k8","Kap. 8","Mekanisk reparasjon"],["k9","Kap. 9","Overflatebeskyttelse"],["k10","Kap. 10","Riss og injeksjon"],["k11","Kap. 11","Elektrokjemisk realkalisering og kloriduttrekk"],["k12","Kap. 12","Katodisk beskyttelse"],["k13","Kap. 13","Forsterkning av betongkonstruksjoner"],["k14","Kap. 14","Mapei-produktene – lest fra databladene"],["k15","Kap. 15","Mapei-systemer steg for steg"],["k16","Kap. 16","Kvalitetskontroll, dokumentasjon og HMS"],["k17","Kap. 17","Kontrakt, beskrivelse og måleregler"],["k18","Kap. 18","Caser – fra funn til ferdig reparasjon"],["k19","Kap. 19","Fordypning: korrosjon, hastighet og levetid"],["k20","Kap. 20","Fordypning: tiltak som virker – og tiltak som ikke gjør det"],["k21","Kap. 21","Utførelse: forskaling, armering, utstøping og herding"],["k22","Kap. 22","Betongsammensetning og produksjonskontroll"],["k23","Kap. 23","Sprøytebetong og sprøytemørtel"]]},
-{id:"drone",name:"Drone",goal:"Dronesertifikat, deretter inspeksjon med drone",book:"Dronebok (planlagt)",
+{id:"drone",name:"Drone",goal:"Dronesertifikat, deretter inspeksjon med drone",book:"Droneboka",
  why:"Lite stoff med eksamen i enden. Passer som lett tredjefag på slitne dager.",
  src:"Kravene til sertifikat og flyging utenfor synsrekkevidde settes av Luftfartstilsynet. Sjekk gjeldende regler der før du melder deg opp.",
  mods:["Regelverk: åpen og spesifikk kategori","Luftrom, kart og flyforbudssoner","Vær og meteorologi","Flyteknikk, batteri og ytelse","Menneskelige faktorer","Prosedyrer og risikovurdering","Personvern og forsikring","Sertifikat A1/A3: nettkurs og eksamen","Sertifikat A2: teorieksamen og egentrening","Inspeksjonsflyging og 3D-modellering"]},
@@ -242,7 +242,7 @@ var BOOKS=[
 ["Rehabilitering av betongkonstruksjoner","Betongrehab, R-kurset","ok","Læreboken. Finnes, med øving og lydbok."],
 ["Betongrehab grunnbok","Betongrehab","ok","Den enklere innføringen. Finnes."],
 ["Mattebok Y-veien","Forkurs REA0012 og fysikk","work","Algebra til R2 pluss fysikk i én bok, med øve-app. Under arbeid."],
-["Dronebok","Sertifikat og inspeksjonsflyging","plan","Skrives før fase 2. Regelverk må hentes fra Luftfartstilsynet."],
+["Droneboka","Sertifikat og inspeksjonsflyging","ok","Ferdig 27.11.2026, versjon 1.0. Finnes, med øving."],
 ["Mekanikk 1","MEKG1101","plan","Skrives våren 2027, bygger på fysikkdelen."],
 ["Konstruksjonsmaterialer","BYGG1201","plan","Skrives høsten 2027."],
 ["Matematikk for ingeniørfag 1 og 2 C","IMAG1002F, IMAG2023","plan","Fortsettelsen av matteboken."],
@@ -444,7 +444,7 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
 /* ---------- oppstart: forside eller fag ---------- */
 (function(){
   "use strict";
-  var FAG={betong:"fag/betong.js"};   // fag som har øving i appen
+  var FAG={betong:"fag/betong.js",drone:"fag/drone.js"};   // fag som har øving i appen
   var h=location.hostname;
   var PAGES=/(^|\.)github\.io$/.test(h)||h==="localhost"||h==="127.0.0.1";   // GitHub-utgaven: virker uten nett, uten Claude-funksjoner
   window.__OFFLINE=PAGES;
@@ -510,7 +510,7 @@ document.addEventListener("visibilitychange",function(){if(document.visibilitySt
   }
   function last(src,ok,feil){var s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=feil||function(){};document.head.appendChild(s)}
   window.RS={
-    versjon:"27.11.2026 nr. 3",
+    versjon:"27.11.2026 nr. 4",
     synk:PAGES?synk:null,
     apneFag:function(id){if(!FAG[id])return;sett(id);location.hash="";location.reload()},
     tilForside:function(){sett("");location.hash="fag";location.reload()}

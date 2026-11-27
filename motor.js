@@ -178,12 +178,14 @@ function hjem() {
     </div>
     ${fortsettKort()}
     <div id="offline-kort"></div>
+    ${GK.length ? `
     <h2>Grunnkurs – start her</h2>
     <p class="dempet liten" style="margin-top:-4px">Les grunnboka kapittel for kapittel og ta prøven etter hvert kapittel. Gå videre når du har minst 80 %.</p>
     ${LYDID.g00 ? `<button class="kap" data-lytt="gi"><span class="nr">▶</span><span class="t">Innledning til grunnboka (lytt)</span><span class="p">${min(LYDID.g00.sek)}</span></button>` : ""}
     ${GK.map(k => kapKnapp(k)).join("")}
     <div class="rad" style="margin-bottom:6px"><button class="sek" id="gblandet">Blandet grunnkurs-prøve – 20 spørsmål</button></div>
     <p class="melding">${blandetTekst("galle")}</p>
+    ` : ""}
     <h2>Prøver i hovedboka</h2>
     <div class="rad"><button class="sek" id="blandet">Blandet prøve – 20 spørsmål fra hele boka</button></div>
     <p class="melding">${blandetTekst("alle")}</p>
@@ -213,7 +215,7 @@ function hjem() {
   app.querySelector("#start").onclick = () => startØkt([...forfalt().slice(0, MAKS_REP), ...nyeKort().slice(0, nyeIgjenIdag())], "Dagens økt");
   app.querySelectorAll("[data-kap]").forEach(b => b.onclick = () => { location.hash = "kap-" + b.dataset.kap; });
   app.querySelector("#blandet").onclick = () => startTest("alle");
-  app.querySelector("#gblandet").onclick = () => startTest("galle");
+  const gbl = app.querySelector("#gblandet"); if (gbl) gbl.onclick = () => startTest("galle");
   app.querySelectorAll("[data-lytt]").forEach(b => b.onclick = () => spill(b.dataset.lytt));
   const fk = app.querySelector("#fortsett"); if (fk) fk.onclick = () => { const n = S.sistLyd.nr; if (KAP[n]) location.hash = "kap-" + n; spill(n); };
   if (window.__visOffline) window.__visOffline();
