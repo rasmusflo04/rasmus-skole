@@ -45,4 +45,10 @@ Kontrolløren gjer punkt 2 på nytt med eigne endringar. Kontrolløren vurderer 
 4. Alle testar skal vere grøne til slutt.
 5. Skriv `funn/<oppgåve>.md` for Rasmus i vanleg språk, høgst ti linjer: kva som var feil, kva som er endra, kva han vil merke, og korleis ein går tilbake.
 
+Når Rasmus har sagt ja og ei retting går inn i `main`, skal den som legg henne ut (hovudchatten eller app-chatten):
+
+- heve versjonen i `index.html` **og** cachenummeret (`rs-app-vNN`) i `sw.js`
+- sørgje for at «Rasmus skole» på claude.ai får dei same filene. Dei to utgåvene må kunne lese framgangskodane til kvarandre.
+- køyre `node --test` og hente `main` inn i `team/grunnlag` etterpå
+
 Kontrolløren køyrer testen på gammal og ny kode, prøver eigne grensetilfelle og gammal lagra framgang, og ser at testane ikkje er gjorde svakare.
