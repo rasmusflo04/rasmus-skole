@@ -241,7 +241,8 @@ def vel(ki, s, manuell, berre=None, overta=False):
                 annan = o["t"].get("eigar") or o["t"].get("sist_eigar")
                 if not (steg == "utvikling" and annan and not ki_er_pa(s, annan)):
                     continue
-            kandidatar.append((0 if steg == "kontroll" else 1, -o["t"]["sist"], o))
+            # Kontroll: den som har venta lengst. Utvikling: hald fram med det siste arbeidet.
+            kandidatar.append((0, o["t"]["sist"], o) if steg == "kontroll" else (1, -o["t"]["sist"], o))
     if not kandidatar and gammal_app:
         raise Stopp(f"{NY_APP} Gjeld {', '.join(gammal_app)}.")
     if not kandidatar:
