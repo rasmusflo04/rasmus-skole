@@ -15,7 +15,18 @@ const INT = [0, 1, 3, 7, 16, 35, 90];      // dager per boks
 const NYE_PER_DAG = 10, MAKS_REP = 30;
 const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const DAG = 864e5, nå = () => Date.now(), idag = () => new Date().toISOString().slice(0, 10);
+const DAG = 864e5, nå = () => Date.now();
+const OSLO_DATO = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Oslo", calendar: "iso8601", year: "numeric", month: "2-digit", day: "2-digit",
+});
+const idag = () => {
+  const delar = Object.fromEntries(OSLO_DATO.formatToParts(new Date(nå())).map(x => [x.type, x.value]));
+  return `${delar.year}-${delar.month}-${delar.day}`;
+};
+const forrigeDato = dato => {
+  const [år, månad, dag] = dato.split("-").map(Number);
+  return new Date(Date.UTC(år, månad - 1, dag - 1)).toISOString().slice(0, 10);
+};
 
 // alle kort: spørsmål fra fasit + nøkkeltall-kort
 const KORT = [];
@@ -88,24 +99,72 @@ function settTema() { const t = S.tema; document.documentElement.style.colorSche
 settTema();
 
 // ---------- flytt fremgang mellom appene ----------
-const OV_GAMMEL = "BETONGREHAB-FREMGANG:", OV_NY = "BRF2:";
+const OV_GAMMEL = "BETONGREHAB-FREMGANG:", OV_NY = "BRF3:", OV_OLD = "BRF2:";
 const b64u = buf => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const fraB64u = t => { const s = atob(t.replace(/-/g, "+").replace(/_/g, "/")); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
+const sjekk = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(16).padStart(8, "0"); };
+async function pakkOpp(data) {
+  const json = await new Response(new Blob([fraB64u(data)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+  return JSON.parse(json);
+}
+function lesJsonMedTekst(t) {
+  let start = 0;
+  while (/\s/.test(t[start] || "")) start++;
+  if (t[start] !== "{") throw Object.assign(new Error("ukjent"), { code: "ukjent" });
+  let djup = 0, streng = false, escape = false;
+  for (let i = start; i < t.length; i++) {
+    const c = t[i];
+    if (streng) {
+      if (escape) escape = false;
+      else if (c === "\\") escape = true;
+      else if (c === '"') streng = false;
+      continue;
+    }
+    if (c === '"') { streng = true; continue; }
+    if (c === "{") djup++;
+    else if (c === "}") {
+      djup--;
+      if (djup === 0) return JSON.parse(t.slice(start, i + 1));
+    }
+  }
+  throw Object.assign(new Error("avkorta"), { code: "avkorta" });
+}
 async function lagKode() {
   const json = JSON.stringify(S);
-  try { const z = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer(); return OV_NY + b64u(z); }
+  try {
+    const z = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
+    const data = b64u(z);
+    return OV_NY + data.length + ":" + sjekk(data) + ":" + data;
+  }
   catch (_) { return OV_GAMMEL + json; }
 }
 async function lesKode(t) {
   t = String(t || "");
   let i = t.indexOf(OV_NY);
   if (i >= 0) {
-    const data = t.slice(i + OV_NY.length).replace(/[^A-Za-z0-9_-]/g, "");
-    const json = await new Response(new Blob([fraB64u(data)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
-    return JSON.parse(json);
+    const rest = t.slice(i + OV_NY.length).replace(/\s/g, "");
+    const skilje = rest.indexOf(":");
+    const kontroll = rest.indexOf(":", skilje + 1);
+    const lengde = Number(rest.slice(0, skilje));
+    if (!Number.isSafeInteger(lengde) || lengde < 1) throw Object.assign(new Error("ukjent"), { code: "ukjent" });
+    const sum = rest.slice(skilje + 1, kontroll);
+    if (!/^[0-9a-f]{8}$/.test(sum)) throw Object.assign(new Error("øydelagd"), { code: "øydelagd" });
+    const data = rest.slice(kontroll + 1, kontroll + 1 + lengde);
+    if (data.length !== lengde) throw Object.assign(new Error("avkorta"), { code: "avkorta" });
+    if (sjekk(data) !== sum) throw Object.assign(new Error("øydelagd"), { code: "øydelagd" });
+    return pakkOpp(data);
+  }
+  i = t.indexOf(OV_OLD);
+  if (i >= 0) {
+    const data = t.slice(i + OV_OLD.length).replace(/[^A-Za-z0-9_-]/g, "");
+    for (let slutt = data.length; slutt >= 2; slutt--) {
+      if (slutt % 4 === 1) continue;
+      try { return await pakkOpp(data.slice(0, slutt)); }
+      catch (_) {}
+    }
   }
   i = t.indexOf(OV_GAMMEL);
-  if (i >= 0) return JSON.parse(t.slice(i + OV_GAMMEL.length).trim());
+  if (i >= 0) return lesJsonMedTekst(t.slice(i + OV_GAMMEL.length));
   throw Object.assign(new Error("ukjent"), { code: "ukjent" });
 }
 function hentInn(data, msg) {
@@ -151,10 +210,12 @@ function vurder(id, r) {
   lagre();
 }
 function rekke() {
-  let n = 0;
-  for (let d = new Date(); ; d = new Date(d - DAG)) {
-    if (S.dager.includes(d.toISOString().slice(0, 10))) n++;
-    else if (n || d.toISOString().slice(0, 10) !== idag()) break;
+  const i = idag();
+  let dato = i, n = 0;
+  for (;;) {
+    if (S.dager.includes(dato)) n++;
+    else if (n || dato !== i) break;
+    dato = forrigeDato(dato);
   }
   return n;
 }
