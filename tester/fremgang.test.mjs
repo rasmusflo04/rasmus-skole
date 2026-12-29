@@ -68,6 +68,14 @@ test("Koden kan limast inn med tekst etter koden også", async () => {
   assert.deepEqual(json(await m.lesKode("Her er framgangen:\n" + kode + "\nTakk")), json(m.S));
 });
 
+test("Eldre BRF2-kodar kan framleis lesast", async () => {
+  const m = motor();
+  m.vurder(a, 2);
+  const kode = await m.lagKode();
+  const data = kode.match(/^BRF3:\\d+:(.*)$/s)[1];
+  assert.deepEqual(json(await m.lesKode("Melding før\\nBRF2:" + data + "\\nTakk")), json(m.S));
+});
+
 test("Den gamle JSON-koden kan framleis lesast uavhengig av eksportformatet", async () => {
   const venta = framgang({ kort: { [b]: kort(T, 3, 6) }, dager: [dag], tester: { "1": { best: 82, dato: dag } } });
   const inn = "Framgang frå den gamle appen:\nBETONGREHAB-FREMGANG:" + JSON.stringify(venta) + "\n";
