@@ -1,8 +1,8 @@
 # Status for KI-teamet
 
-Oppdatert 29.12.2026 09:04 UTC.
+Oppdatert 29.12.2026 09:17 UTC.
 
-**Prosjektet rasmus-skole er ikkje slått på i styringa.**
+Modus: **automatisk** · Pause: nei · Claude: på · Codex: på · Styring: 76605d0ca9
 
 ## Ventar på deg
 
