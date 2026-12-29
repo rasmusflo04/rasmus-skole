@@ -1,9 +1,9 @@
 name: Vekk KI-ane
-# Når ei oppgåve blir godkjend, blir statussida oppdatert, og det vekkjer Codex.
+# Når ei oppgåve blir godkjend eller ledig for neste steg, blir statussida oppdatert, og det vekkjer Codex.
 # Endra styring blir oppdaga av neste KI som startar.
 on:
   push:
-    branches: ["team/grunnlag"]
+    branches: ["team/grunnlag", "oppgave/**"]
 permissions:
   contents: write
 concurrency:
@@ -12,9 +12,15 @@ jobs:
   vekk:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      GREIN: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: team/grunnlag
           fetch-depth: 0
-      - run: python3 team.py varsle
+      - run: |
+          case "$GREIN" in
+            oppgave/*) python3 team.py varsle --ledig "${GREIN#oppgave/}" ;;
+            *) python3 team.py varsle ;;
+          esac

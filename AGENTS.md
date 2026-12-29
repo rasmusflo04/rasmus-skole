@@ -35,6 +35,12 @@ Elles kan kommandolinja endre eller køyre teksten.
 
 Er oppgåva av typen `plan`, så skriv berre planfila: krav, val, risiko og kva Rasmus må avgjere. Ikkje kode.
 
+## Når `team.py` skriv «IKKJE LAGRA ENNO»
+
+Då manglar Git innlogging i økta di. Det er vanleg i offentlege repo. Følg oppskrifta han skriv ut: lagre nøyaktig den eine
+commiten gjennom GitHub-tilkoplinga di, og køyr `python3 team.py stadfest`. Først når «stadfest» svarar, er det lagra.
+Bruk aldri `force`, og lagre ingenting anna gjennom tilkoplinga. Statussida blir oppdatert av GitHub.
+
 ## Faste grenser
 
 - Eigaren styrer med `STYRING.md` i repoet `rasmusflo04/ki-styring`. KI-ar endrar aldri det repoet.

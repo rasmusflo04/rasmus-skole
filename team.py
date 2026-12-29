@@ -7,6 +7,7 @@ som ikkje byggjer på siste versjon. Difor kan ikkje to KI-ar ta same oppgåve,
 og ei gammal økt kan ikkje skrive over nytt arbeid.
 """
 import argparse
+import base64
 import calendar
 import fnmatch
 import json
@@ -31,6 +32,10 @@ MODUSAR = {
     "plan": (True, 1),           # berre oppgåver med «Type: plan». Ingen kode.
 }
 META = ("tilstand/", "overlevering/", "kunnskap/")
+
+
+class TrengTilkopling(Exception):
+    """Git manglar innlogging her. KI-en må lagre gjennom GitHub-tilkoplinga si og så køyre «stadfest»."""
 
 
 class Stopp(Exception):
@@ -215,9 +220,71 @@ def push(oid, ny=False):
     ekstra = [f"--force-with-lease={grein}:"] if ny else []
     r = git("push", *ekstra, "origin", f"HEAD:{grein}", ok=False)
     if r.returncode:
-        raise Stopp("GitHub avviste lagringa. Ein annan har teke over eller lagra først. "
-                    "Kast det lokale arbeidet og køyr «neste» på nytt.")
+        if re.search(r"could not read (Username|Password)|terminal prompts disabled|Authentication failed", r.stderr):
+            raise TrengTilkopling
+        if re.search(r"\[rejected\]|\[remote rejected\]|stale info|fetch first|non-fast-forward|cannot lock ref", r.stderr):
+            raise Stopp("GitHub avviste lagringa. Ein annan har teke over eller lagra først. "
+                        "Kast det lokale arbeidet og køyr «neste» på nytt.")
+        siste = re.sub(r"//[^/@\s]+@", "//", (r.stderr.strip().splitlines() or ["ukjend feil"])[-1])
+        raise RuntimeError(f"Lagringa feila: {siste}")
 
+
+def ventande_fil():
+    return os.path.join(git("rev-parse", "--git-dir"), "team-lagring.json")
+
+
+def be_om_tilkopling(oid, ny, etterpa):
+    """Skriv ei nøyaktig oppskrift på commiten, så KI-en kan lagre han gjennom GitHub-tilkoplinga."""
+    filer = []
+    for linje in git("diff", "--no-renames", "--name-status", "HEAD~1", "HEAD").splitlines():
+        status, namn = linje.split("\t", 1)
+        if status == "D":
+            filer.append({"path": namn, "slett": True})
+            continue
+        raa = subprocess.run(["git", "show", f"HEAD:{namn}"], capture_output=True, check=True).stdout
+        modus = git("ls-tree", "HEAD", "--", namn).split()[0]
+        try:
+            filer.append({"path": namn, "mode": modus, "encoding": "utf-8", "content": raa.decode("utf-8")})
+        except UnicodeDecodeError:
+            filer.append({"path": namn, "mode": modus, "encoding": "base64", "content": base64.b64encode(raa).decode()})
+    v = {"branch": f"oppgave/{oid}", "ny_grein": ny, "parent": git("rev-parse", "HEAD~1"),
+         "base_tree": git("rev-parse", "HEAD~1^{tree}"), "tree": git("rev-parse", "HEAD^{tree}"),
+         "message": git("log", "-1", "--format=%B"), "filer": filer, "etterpa": etterpa}
+    with open(ventande_fil(), "w", encoding="utf-8") as f:
+        json.dump(v, f, ensure_ascii=False, indent=1)
+    print(f"IKKJE LAGRA ENNO. Git manglar innlogging her.\nOPPSKRIFT: {ventande_fil()}\n"
+          "Lagre nøyaktig denne eine commiten gjennom GitHub-tilkoplinga di:\n"
+          "1. create_tree med base_tree og filene i «filer» (sha null for filer med «slett»)\n"
+          f"2. create_commit med message frå oppskrifta og parents = [{v['parent'][:12]}...]\n"
+          + (f"3. create_branch {v['branch']} på den nye commiten\n" if ny else
+             f"3. update_ref {v['branch']} til den nye commiten, med force=false. Aldri force=true.\n")
+          + "4. python3 team.py stadfest\nBlir steg 3 avvist, har ein annan teke over. Køyr «stadfest» likevel og følg svaret.")
+
+
+def cmd_stadfest(a):
+    """Kontroller at GitHub har fått akkurat det vi ville lagre, og gjer ferdig kommandoen."""
+    if not os.path.exists(ventande_fil()):
+        raise Stopp("Ingenting ventar på lagring.")
+    with open(ventande_fil(), encoding="utf-8") as f:
+        v = json.load(f)
+    hent()
+    fjern = git("rev-parse", "-q", "--verify", f"origin/{v['branch']}", ok=False).stdout.strip()
+    if fjern == ("" if v["ny_grein"] else v["parent"]):
+        raise Stopp("GitHub har ikkje fått lagringa enno. Følg oppskrifta og køyr «stadfest» på nytt.")
+    if git("rev-parse", f"{fjern}^{{tree}}") != v["tree"] or git("log", "-1", "--format=%P", fjern) != v["parent"]:
+        os.remove(ventande_fil())
+        raise Stopp("GitHub har noko anna enn oppskrifta. Ein annan har teke over, eller lagringa var ikkje nøyaktig. "
+                    "Kast det lokale arbeidet og køyr «neste» på nytt.")
+    git("checkout", "-q", "-f", "--detach", fjern)
+    os.remove(ventande_fil())
+    e = v["etterpa"]
+    if e.get("okt"):
+        with open(okt_fil(), "w") as f:
+            f.write(e["okt"])
+    if e.get("neste"):
+        vis_oppgave(finn(e["neste"]), e["forre"], e["ki"])
+    else:
+        print(e["svar"])
 
 def commit(ki, melding):
     git("add", "-A")
@@ -252,7 +319,7 @@ def statusside():
     return "\n".join(linjer)
 
 
-def varsle():
+def varsle(tving=False):
     """Oppdater STATUS.md på greina «status». Pull requesten derifrå vekkjer den andre KI-en.
 
     Dette er berre eit varsel. Feil her skal aldri stoppe arbeidet, som alt er lagra.
@@ -260,9 +327,13 @@ def varsle():
     try:
         for _ in range(3):
             hent()
+            side = statusside()
+            gammal = vis("origin/status", "STATUS.md")
+            if not tving and gammal and re.sub(r"Oppdatert .*", "", gammal).strip() == re.sub(r"Oppdatert .*", "", side).strip():
+                return  # Ingenting nytt. Eit nytt varsel ville berre vekt nokon utan grunn.
             forelder = "origin/status" if git("rev-parse", "-q", "--verify", "origin/status", ok=False).returncode == 0 \
                 else f"origin/{BASIS}"
-            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=statusside(), capture_output=True,
+            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=side, capture_output=True,
                                   text=True, check=True).stdout.strip()
             indeks = {**os.environ, "GIT_INDEX_FILE": os.path.join(os.path.abspath(git("rev-parse", "--git-dir")), "team-status")}
             for kommando in (["read-tree", forelder], ["update-index", "--add", "--cacheinfo", f"100644,{blob},STATUS.md"]):
@@ -355,18 +426,24 @@ def cmd_neste(a):
         except Stopp:
             hent()
             continue
+        except TrengTilkopling:
+            return be_om_tilkopling(oid, ny, {"okt": okt, "neste": oid, "forre": forre, "ki": a.ki})
         with open(okt_fil(), "w") as f:
             f.write(okt)
         break
     else:
         raise Stopp("Klarte ikkje å reservere ei oppgåve. Prøv igjen seinare.")
+    vis_oppgave(dict(o, t=t), forre, a.ki)
 
+
+def vis_oppgave(o, forre, ki):
+    oid, t = o["id"], o["t"]
     print(f"OPPGÅVE {oid}: {o['tittel']}\nSTEG: {t['steg']}  RUNDE: {t['runde']}  FØRRE: {forre or 'ingen'}")
     print(f"LES: {o['fil']}" + (f" og overlevering/{oid}.md" if os.path.exists(f"overlevering/{oid}.md") else ""))
     if t["steg"] == "kontroll":
         print(f"KONTROLLER: git diff {grunnlag(t)[:12] if t.get('grunnlag') else grunnlag(t)} HEAD   Skrive av: {', '.join(t['bidrag'])}")
-        if a.ki in t["bidrag"]:
-            print(f"Du har skrive noko her sjølv. Kontroller det den andre skreiv: git log -p --grep='^KI: {[b for b in t['bidrag'] if b != a.ki][0]}'")
+        if ki in t["bidrag"]:
+            print(f"Du har skrive noko her sjølv. Kontroller det den andre skreiv: git log -p --grep='^KI: {[b for b in t['bidrag'] if b != ki][0]}'")
         print("Ikkje endre kode. Avslutt med «dom».")
     for kid, status, regel in kort_for(o):
         print(f"KUNNSKAP {kid} [{status}]: {regel}")
@@ -406,6 +483,16 @@ def har_endra_kode():
     return any(not x[3:].strip('"').startswith(META) for x in linjer.splitlines())
 
 
+def lagre_og_svar(oid, svar, ledig):
+    try:
+        push(oid)
+    except TrengTilkopling:
+        return be_om_tilkopling(oid, False, {"svar": svar})
+    if ledig:
+        varsle()
+    print(svar)
+
+
 def cmd_lagre(a):
     _, t = krev_eigar(a.ki, a.oppgave)
     if t["steg"] != "utvikling":
@@ -421,10 +508,8 @@ def cmd_lagre(a):
     overlevering(t, finn(a.oppgave), a.notat, logg)
     skriv_tilstand(t)
     commit(a.ki, f"Oppgåve {a.oppgave}: {a.notat.splitlines()[0][:60]}")
-    push(a.oppgave)
-    if a.slepp:
-        varsle()
-    print("LAGRA." + (" Oppgåva er ledig for neste." if a.slepp else ""), "Testar grøne." if gront else "Testar raude.")
+    svar = "LAGRA." + (" Oppgåva er ledig for neste." if a.slepp else "") + (" Testar grøne." if gront else " Testar raude.")
+    lagre_og_svar(a.oppgave, svar, a.slepp)
 
 
 def cmd_lever(a):
@@ -460,9 +545,7 @@ def cmd_lever(a):
                     f"Regel: {' '.join(a.laering.split())}\nBevis: manglar\nSkrive av: {a.ki}\n")
     skriv_tilstand(t)
     commit(a.ki, f"Oppgåve {a.oppgave}: levert til kontroll")
-    push(a.oppgave)
-    varsle()
-    print("LEVERT til kontroll hos den andre KI-en.")
+    lagre_og_svar(a.oppgave, "LEVERT til kontroll hos den andre KI-en.", True)
 
 
 def cmd_dom(a):
@@ -495,9 +578,16 @@ def cmd_dom(a):
     overlevering(t, finn(a.oppgave), f"Kontroll av {a.ki}: {'GODKJENT' if a.godkjent else 'FUNN'}\n\n{a.notat}", logg)
     skriv_tilstand(t)
     commit(a.ki, f"Oppgåve {a.oppgave}: kontroll, {'godkjent' if a.godkjent else 'funn'}")
-    push(a.oppgave)
-    varsle()
-    print(svar)
+    lagre_og_svar(a.oppgave, svar, True)
+
+
+def cmd_varsle(a):
+    hent()
+    if a.ledig:
+        t = vis(f"origin/oppgave/{a.ledig}", f"tilstand/{a.ledig}.json")
+        if t is None or json.loads(t)["eigar"]:
+            return
+    varsle(a.tving)
 
 
 def cmd_prov(a):
@@ -529,7 +619,11 @@ def main(argv=None):
     p = argparse.ArgumentParser(description="Felles arbeidsleiar for KI-teamet")
     u = p.add_subparsers(dest="kommando", required=True)
     u.add_parser("status").set_defaults(f=cmd_status)
-    u.add_parser("varsle").set_defaults(f=lambda a: (hent(), varsle()))
+    va = u.add_parser("varsle")
+    va.add_argument("--ledig", help="varsle berre når denne oppgåva ikkje er i arbeid")
+    va.add_argument("--tving", action="store_true", help="varsle på nytt sjølv om ingenting er endra")
+    va.set_defaults(f=cmd_varsle)
+    u.add_parser("stadfest").set_defaults(f=cmd_stadfest)
     pr = u.add_parser("prov")
     pr.add_argument("--oppgave", required=True)
     pr.set_defaults(f=cmd_prov)
@@ -565,7 +659,7 @@ def main(argv=None):
                 with open(verdi[1:], encoding="utf-8") as f:
                     setattr(a, felt_, f.read().strip())
         a.f(a)
-    except Stopp as e:
+    except (Stopp, RuntimeError) as e:
         print(f"STOPP: {e}")
         return 3
     return 0
