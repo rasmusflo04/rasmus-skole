@@ -1,16 +1,16 @@
 # Status for KI-teamet
 
-Oppdatert 29.12.2026 10:10 UTC.
+Oppdatert 29.12.2026 10:14 UTC.
 
 Modus: **automatisk** · Pause: nei · Claude: på · Codex: på · Styring: 76605d0ca9
 
 ## Ventar på deg
 
-Ingen.
+- 001 Testar for faginnhaldet: godkjend av codex
 
 ## Ledig for ein KI
 
-- 001 Testar for faginnhaldet: kontroll
+Ingen.
 
 ## I arbeid
 
