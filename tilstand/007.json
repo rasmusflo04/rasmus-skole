@@ -2,18 +2,19 @@
   "bidrag": [
     "codex"
   ],
-  "eigar": "",
+  "eigar": "claude",
   "godkjent_av": [],
   "grunnlag": "d829c4b16c76cf25a050a4d04ce9c90a8a48ac0b",
   "id": "007",
   "logg": [
     "2026-12-29 13:12:30Z codex tok utvikling",
-    "2026-12-29 13:19:02Z codex leverte til kontroll"
+    "2026-12-29 13:19:02Z codex leverte til kontroll",
+    "2026-12-29 14:08:42Z claude tok kontroll etter codex"
   ],
-  "okt": "",
+  "okt": "1e536de700304fa58302d56d8bb7f2d1",
   "reglar": "d829c4b16c76cf25a050a4d04ce9c90a8a48ac0b",
   "runde": 0,
-  "sist": 1798550342,
+  "sist": 1798553322.073474,
   "sist_eigar": "codex",
   "steg": "kontroll"
 }
