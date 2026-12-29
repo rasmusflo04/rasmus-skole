@@ -128,7 +128,8 @@ def rettingar(o):
                 or not all(any(fnmatch.fnmatch(x, m) for m in lov) for x in filer):
             continue
         t = vis(f"origin/oppgave/{oid}", f"tilstand/{oid}.json")
-        ut.append({"id": oid, "fil": fil, "tittel": f.get("tittel", ""), "felt": {**f, "forelder": o["id"]},
+        ut.append({"id": oid, "fil": fil, "tittel": f.get("tittel", ""), "felt": {**f, "forelder": o["id"], "utviklar": p.get("rettingsutviklar", "ledig"),
+                                                                "kontrollør": "ledig"},
                    "filer": filer, "laast": [], "merke": o["merke"], "t": json.loads(t) if t else None})
     return ut
 

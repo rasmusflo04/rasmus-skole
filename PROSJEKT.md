@@ -4,6 +4,7 @@ Prosjekt: rasmus-skole
 Testkommando: node --test
 Hovudgrein: main
 Rettingar: ja
+Rettingsutviklar: codex
 Filer som kan rettast: motor.js, index.html, offline.js, sw.js, tester/*.test.mjs, funn/*.md
 
 ## Reglar som gjeld berre her
