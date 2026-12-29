@@ -1,0 +1,25 @@
+name: Testar
+on:
+  push:
+    branches: ["oppgave/**", "team/grunnlag"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GREIN: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pytest
+      - run: |
+          case "$GREIN" in
+            oppgave/*) python3 team.py prov --oppgave "${GREIN#oppgave/}" ;;
+            *) if [ -d team_test ]; then python3 -m pytest -q team_test; fi ;;
+          esac

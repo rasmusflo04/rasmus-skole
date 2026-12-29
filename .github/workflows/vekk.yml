@@ -1,0 +1,20 @@
+name: Vekk KI-ane
+# Når ei oppgåve blir godkjend, blir statussida oppdatert, og det vekkjer Codex.
+# Endra styring blir oppdaga av neste KI som startar.
+on:
+  push:
+    branches: ["team/grunnlag"]
+permissions:
+  contents: write
+concurrency:
+  group: vekk
+jobs:
+  vekk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: team/grunnlag
+          fetch-depth: 0
+      - run: python3 team.py varsle
