@@ -64,11 +64,14 @@ def felt(tekst):
     return ut
 
 
+def hent_styring():
+    return subprocess.run(["git", "fetch", "-q", STYRING, "+refs/heads/main:refs/team/styring"],
+                          capture_output=True, text=True, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+
+
 def styring():
     """Hent alltid styringa på nytt. Utan kontakt stoppar vi, så ei gammal utgåve aldri blir brukt."""
-    r = subprocess.run(["git", "fetch", "-q", "--depth", "1", STYRING, "+refs/heads/main:refs/team/styring"],
-                       capture_output=True, text=True, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-    if r.returncode:
+    if hent_styring().returncode:
         raise Stopp("Fekk ikkje kontakt med styringa. Stoppar for å vere trygg.")
     tekst = vis("refs/team/styring", "STYRING.md")
     if tekst is None:
@@ -89,6 +92,174 @@ def prosjekt():
     return felt(vis(f"origin/{BASIS}", "PROSJEKT.md") or "")
 
 
+def styring_da(tid):
+    """Styringa slik ho var på eit gitt tidspunkt."""
+    if git("rev-parse", "-q", "--verify", "refs/team/styring", ok=False).returncode and hent_styring().returncode:
+        raise Stopp("Fekk ikkje kontakt med styringa. Stoppar for å vere trygg.")
+    sha = git("rev-list", "-1", f"--before={int(tid)}", "refs/team/styring", ok=False).stdout.strip() \
+        or (git("rev-list", "--reverse", "refs/team/styring", ok=False).stdout.split() or [""])[0]
+    return felt((vis(sha, "STYRING.md") if sha else "") or "")
+
+
+OKT = re.compile(r"[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}")
+SAMTIDIG = int(os.environ.get("TEAM_SAMTIDIG", 120))  # To KI-ar kan starte kvar si oppgåve i same augeblink.
+
+
+def regelbrot(o):
+    """Gå gjennom kvar lagring av ei oppgåve og finn dei som ikkje kan kome frå team.py.
+
+    Kontrollen byggjer berre på Git: kven som lagra, når, og kva som blei endra. Handskriven status, for mange
+    oppgåver samtidig, godkjenning av eige arbeid og kode endra etter levering blir oppdaga her.
+    """
+    if o["t"] is None:
+        return []
+    p, fil, ref = prosjekt(), f"tilstand/{o['id']}.json", f"origin/oppgave/{o['id']}"
+    fra = p.get("regelkontroll frå", "")
+    fra = calendar.timegm(time.strptime(fra, "%Y-%m-%d %H:%M UTC")) if fra else 0
+    godtekne = [x.strip() for x in p.get("godtekne avvik", "").split(",") if len(x.strip()) >= 7]
+    ut, skrivarar = [], set()
+    logg = git("log", "--reverse", "--format=%H%x1f%P%x1f%ct%x1f%ae%x1f%B%x1e", f"origin/{BASIS}..{ref}")
+    for linje in logg.split("\x1e"):
+        if not linje.strip():
+            continue
+        sha, foreldre, tid, epost, melding = linje.strip().split("\x1f")
+        tid, foreldre = int(tid), foreldre.split()
+        no = vis(sha, fil)
+        if len(foreldre) != 1 or git("cat-file", "-e", foreldre[0], ok=False).returncode:
+            if tid >= fra and no is not None and len(foreldre) > 1:
+                ut.append(f"{sha[:7]}: samanslåing på oppgåvegreina")
+            continue  # Kopien har ikkje heile loggen.
+        far = vis(foreldre[0], fil)
+        if no is None and far is None:
+            continue
+        endra = git("diff", "--no-renames", "--name-only", foreldre[0], sha).splitlines()
+        kode = [f for f in endra if not f.startswith(META)]
+        trailer = re.findall(r"(?m)^KI: (\S+)$", melding)
+        lagra_av = "claude" if epost == "claude@team.invalid" else (trailer or [None])[-1]
+        if tid < fra or any(sha.startswith(g) for g in godtekne):
+            continue
+        try:
+            feil = lovleg(o, far and json.loads(far), no and json.loads(no), no, sha, foreldre[0], tid, epost, lagra_av, kode, skrivarar)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            feil = "statusfila er ikkje skriven av team.py"
+        if feil:
+            ut.append(f"{sha[:7]}: {feil}")
+    return ut
+
+
+def lovleg(o, far, no, tekst, sha, forelder, tid, epost, ki, kode, skrivarar):
+    """Kan denne eine lagringa kome frå team.py? Svarar med grunnen når ho ikkje kan det."""
+    if no is None:
+        return "statusfila er sletta"
+    r = reglar(no)
+    utanfor = [f for f in kode if not any(fnmatch.fnmatch(f, m) for m in o["filer"])
+               and git("rev-parse", "-q", "--verify", f"{sha}:{f}", ok=False).stdout != git("rev-parse", "-q", "--verify", f"{r}:{f}", ok=False).stdout]
+    if utanfor:
+        return f"endra filer utanfor oppgåva: {', '.join(utanfor)}"
+    if far == no:  # Kode lagra direkte. Det er greitt berre medan ein har oppgåva sjølv.
+        if kode and (far["steg"] != "utvikling" or not far["eigar"]):
+            return "koden er endra utan at nokon hadde oppgåva"
+        if kode and (far["eigar"] == "claude") != (epost == "claude@team.invalid"):
+            return f"koden er endra medan {far['eigar']} hadde oppgåva"
+        if kode:
+            skrivarar.add(far["eigar"])
+        return None
+    if tekst != json.dumps(no, ensure_ascii=False, indent=2, sort_keys=True) + "\n" or not isinstance(no["sist"], float):
+        return "statusfila er ikkje skriven av team.py"
+    if abs(no["sist"] - tid) > 1200:
+        return "tida i statusfila stemmer ikkje med lagringa"
+    ny = far is None
+    far = far or {"id": o["id"], "steg": "utvikling", "bidrag": [], "godkjent_av": [], "runde": 0, "logg": [],
+                  "eigar": "", "okt": "", "sist": 0, "grunnlag": forelder}
+    for f in ("id", "grunnlag") + (() if ny else ("reglar",)):
+        if far.get(f) != no.get(f):
+            return f"«{f}» er endra i statusfila"
+    n = len(far["logg"])
+    if no["logg"][:n] != far["logg"] or len(no["logg"]) > n + 1:
+        return "loggen er skriven om"
+    nytt = no["logg"][n:]
+    namn = far["eigar"]
+    m = None
+    if nytt:
+        m = re.fullmatch(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)Z (\S+) (.+)", nytt[0])
+        if not m or abs(calendar.timegm(time.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")) - tid) > 1200:
+            return "logglinja er ikkje skriven av team.py"
+        namn = m.group(2)
+    ki = ki or namn  # Ei lagring gjennom tilkoplinga kan mangle «KI:»-linja. Forfattaren avgjer då.
+    if namn != ki or (namn == "claude") != (epost == "claude@team.invalid"):
+        return f"{namn or 'ingen'} står i loggen, men det var ikkje den som lagra"
+    lik = lambda *felt_: all(far.get(f) == no.get(f) for f in felt_)
+    hending = m.group(3) if m else "lagra"
+
+    if hending.startswith("tok "):
+        manuelt = hending.endswith("(manuelt)")
+        if kode and not ny:
+            return "kode er endra i same lagring som oppgåva blei teken"
+        if not lik("steg", "bidrag", "godkjent_av", "runde") or no["steg"] not in ("utvikling", "kontroll") \
+                or hending.split()[1] != no["steg"] or no["eigar"] != ki:
+            return "ugyldig overtaking av oppgåva"
+        if not OKT.fullmatch(no["okt"]):
+            return "statusfila er ikkje skriven av team.py"
+        s = styring_da(tid)
+        if far["eigar"] and not manuelt and ki_er_pa(s, far["eigar"]) \
+                and no["sist"] - far["sist"] < 60 * float(s.get("leigetid minutt", 30)) - 5:
+            return f"tok oppgåva medan {far['eigar']} framleis hadde henne"
+        if no["steg"] == "kontroll" and not kan_kontrollere(far, ki):
+            return "kontrollerer sitt eige arbeid"
+        if ny and not manuelt:
+            maks = MODUSAR.get(s.get("modus", "").lower(), (False, 0))[1]
+            andre = aktive_da(o["id"], tid)
+            if len(andre) >= maks:
+                return f"starta oppgåva medan {', '.join(andre)} ikkje var ferdig"
+        return None
+    if ny or far["eigar"] != ki:
+        return f"{ki} lagra utan å ha oppgåva"
+    if hending == "lagra" or hending == "leverte til kontroll":
+        if far["steg"] != "utvikling" or not lik("runde"):
+            return "ugyldig endring av steg eller runde"
+        if kode:
+            skrivarar.add(ki)
+        if set(no["bidrag"]) - set(far["bidrag"]) - {ki} or set(far["bidrag"]) - set(no["bidrag"]):
+            return "lista over kven som har skrive koden, er feil"
+        if kode and (no["godkjent_av"] or ki not in no["bidrag"]) or no["godkjent_av"] not in ([], far["godkjent_av"]):
+            return "godkjenninga er ikkje nullstilt etter ny kode"
+        if hending == "lagra":
+            return None if no["steg"] == "utvikling" and (lik("eigar", "okt") or no["eigar"] == no["okt"] == "") \
+                else "ugyldig lagring"
+        if skrivarar - set(no["bidrag"]):
+            return "lista over kven som har skrive koden, er feil"
+        return None if no["steg"] == "kontroll" and no["eigar"] == no["okt"] == "" else "ugyldig levering"
+    if far["steg"] != "kontroll" or kode or not lik("bidrag") or no["eigar"] or no["okt"]:
+        return "ugyldig kontroll"
+    if not kan_kontrollere(far, ki):
+        return "godkjende sitt eige arbeid"
+    if hending.startswith("godkjende"):
+        klar = len(no["bidrag"]) < 2 or not set(no["bidrag"]) - set(no["godkjent_av"])
+        return None if lik("runde") and no["godkjent_av"] == far["godkjent_av"] + [ki] \
+            and no["steg"] == ("klar" if klar else "kontroll") else "ugyldig godkjenning"
+    if hending == f"fann feil, runde {no['runde']}":
+        return None if no["runde"] == far["runde"] + 1 and no["godkjent_av"] == [] and no["steg"] in ("utvikling", "stoppa") \
+            else "ugyldig kontroll"
+    return "logglinja er ikkje skriven av team.py"
+
+
+def aktive_da(unnateke, tid):
+    """Oppgåver som var i utvikling eller kontroll på eit gitt tidspunkt."""
+    ut = []
+    for ref in git("for-each-ref", "--format=%(refname)", "refs/remotes/origin/oppgave/").splitlines():
+        oid = ref.rsplit("/", 1)[1]
+        steg = []
+        for t in (tid - SAMTIDIG, tid):
+            sha = git("rev-list", "-1", f"--before={t}", ref, "--", f"tilstand/{oid}.json", ok=False).stdout.strip()
+            try:
+                steg.append(json.loads(vis(sha, f"tilstand/{oid}.json"))["steg"] if sha else "")
+            except (ValueError, TypeError, KeyError):
+                steg.append("")
+        if oid != unnateke and all(x in ("utvikling", "kontroll") for x in steg):
+            ut.append(oid)
+    return ut
+
+
 def ki_er_pa(s, ki):
     return s.get(ki, "av").lower() in ("på", "pa", "ja")
 
@@ -106,8 +277,12 @@ def oppgaver():
              "merke": {x.strip() for x in f.get("merke", "").split(",") if x.strip()}}
         t = vis(f"origin/oppgave/{o['id']}", f"tilstand/{o['id']}.json")
         o["t"] = json.loads(t) if t else None
+        o["brot"] = regelbrot(o)
         ut.append(o)
-    return ut + [r for o in ut for r in rettingar(o)]
+    fiks = [r for o in ut if not o["brot"] for r in rettingar(o)]
+    for r in fiks:
+        r["brot"] = regelbrot(r)
+    return ut + fiks
 
 
 def er_retting(o):
@@ -150,7 +325,7 @@ NY_APP = "Appen er endra på hovudgreina. Eigaren eller hovudchatten må hente e
 
 
 def aktiv(o):
-    return o["t"] is not None and o["t"]["steg"] in ("utvikling", "kontroll")
+    return o["t"] is not None and not o["brot"] and o["t"]["steg"] in ("utvikling", "kontroll")
 
 
 def leige_ute(o, s):
@@ -217,7 +392,7 @@ def vel(ki, s, manuell, berre=None, overta=False):
             continue
         if o["t"] is None:
             forelder = o["felt"].get("forelder")
-            if forelder and not any(x["id"] == forelder and x["t"] and x["t"]["steg"] == "klar" and not er_retting(x)
+            if forelder and not any(x["id"] == forelder and x["t"] and x["t"]["steg"] == "klar" and not x["brot"] and not er_retting(x)
                                     for x in alle):
                 continue
             if appen_er_ny(o):
@@ -247,7 +422,9 @@ def vel(ki, s, manuell, berre=None, overta=False):
         raise Stopp(f"{NY_APP} Gjeld {', '.join(gammal_app)}.")
     if not kandidatar:
         opptatt = [f"{o['id']} ({o['t']['eigar']})" for o in aktive if o["t"]["eigar"]]
-        raise Stopp("Ingen ledig oppgåve." + (f" I arbeid: {', '.join(opptatt)}." if opptatt else ""))
+        sperra = [o["id"] for o in alle if o["brot"]]
+        raise Stopp("Ingen ledig oppgåve." + (f" I arbeid: {', '.join(opptatt)}." if opptatt else "")
+                    + (f" Sperra av regelkontrollen: {', '.join(sperra)}." if sperra else ""))
     kandidatar.sort(key=lambda k: (k[1], k[0]) if manuell else k[:2] + (k[2]["id"],))
     return kandidatar[0][2]
 
@@ -341,7 +518,7 @@ def cmd_stadfest(a):
 def commit(ki, melding):
     git("add", "-A")
     git("-c", f"user.name={ki}", "-c", f"user.email={ki}@team.invalid",
-        "commit", "--allow-empty", "-q", "-m", f"{melding}\n\nKI: {ki}")
+        "commit", "--author", f"{ki} <{ki}@team.invalid>", "--allow-empty", "-q", "-m", f"{melding}\n\nKI: {ki}")
 
 
 def statusside():
@@ -358,6 +535,8 @@ def statusside():
         namn = f"{o['id']} {o['tittel']}"
         if t is None:
             grupper["Ikkje starta"].append(namn)
+        elif o["brot"]:
+            grupper["Ventar på deg"].append(f"{namn}: sperra av regelkontrollen. {o['brot'][0]}")
         elif t["steg"] == "klar":
             grupper["Ventar på deg"].append(f"{namn}: godkjend av {', '.join(t['godkjent_av'])}")
         elif t["steg"] == "stoppa":
@@ -442,6 +621,7 @@ def krev_eigar(ki, oid):
     fjern = vis(f"origin/oppgave/{oid}", f"tilstand/{oid}.json")
     if fjern is None:
         raise Stopp(f"Oppgåve {oid} er ikkje starta.")
+    sperr(oid)
     t = json.loads(fjern)
     min_okt = open(okt_fil()).read() if os.path.exists(okt_fil()) else ""
     if t["eigar"] != ki or t["okt"] != min_okt:
@@ -557,6 +737,18 @@ def har_endra_kode():
     return any(not x[3:].strip('"').startswith(META) for x in linjer.splitlines())
 
 
+def har_skrive(t):
+    """Har denne økta endra kode, anten her eller med ei lagring rett på greina, sidan ho tok oppgåva?"""
+    if har_endra_kode():
+        return True
+    fil, start = f"tilstand/{t['id']}.json", None
+    for sha in git("log", "--format=%H", "HEAD", "--", fil).split():
+        if json.loads(vis(sha, fil) or "{}").get("okt") != t["okt"]:
+            break
+        start = sha
+    return bool(start) and any(not f.startswith(META) for f in git("diff", "--name-only", start, "HEAD").splitlines())
+
+
 def lagre_og_svar(oid, svar, ledig):
     try:
         push(oid)
@@ -571,10 +763,10 @@ def cmd_lagre(a):
     _, t = krev_eigar(a.ki, a.oppgave)
     if t["steg"] != "utvikling":
         raise Stopp("I kontroll skal du ikkje endre kode. Bruk «dom».")
-    if har_endra_kode() and a.ki not in t["bidrag"]:
-        t["bidrag"].append(a.ki)
-    if har_endra_kode():
+    if har_skrive(t):
         t["godkjent_av"] = []
+        if a.ki not in t["bidrag"]:
+            t["bidrag"].append(a.ki)
     gront, logg = test(finn(a.oppgave))
     t["sist"] = time.time()
     if a.slepp:
@@ -609,7 +801,7 @@ def cmd_lever(a):
         raise Stopp(f"Sei korleis du brukte kunnskapen: {', '.join(manglar)}. Bruk --brukt.")
     if len(a.laering) < 15:
         raise Stopp("Skriv kva vi lærte, eller kvifor det ikkje er noko nytt.")
-    if har_endra_kode():
+    if har_skrive(t):
         t["godkjent_av"] = []
         if a.ki not in t["bidrag"]:
             t["bidrag"].append(a.ki)
@@ -664,9 +856,26 @@ def cmd_varsle(a):
     hent()
     if a.ledig:
         t = vis(f"origin/oppgave/{a.ledig}", f"tilstand/{a.ledig}.json")
-        if t is None or json.loads(t)["eigar"]:
+        brot = [b for o in oppgaver() if o["id"] == a.ledig for b in o["brot"]]
+        if not brot and (t is None or json.loads(t)["eigar"]):
             return
+        varsle(a.tving)
+        sperr(a.ledig)  # Gir raudt kryss på GitHub.
+        return
     varsle(a.tving)
+
+
+def sperr(oid):
+    brot = [b for o in oppgaver() if o["id"] == oid for b in o["brot"]]
+    if brot:
+        raise Stopp(f"SPERRA. Regelkontrollen fann brot i oppgåve {oid}. Ikkje prøv å rette det sjølv. Eigaren må avgjere.\n- "
+                    + "\n- ".join(brot))
+
+
+def cmd_regelkontroll(a):
+    hent()
+    sperr(a.oppgave)
+    print(f"Oppgåve {a.oppgave}: ingen regelbrot.")
 
 
 def cmd_appfiler(a):
@@ -710,7 +919,7 @@ def cmd_status(a):
         print(f"STYRING: {e}")
     for o in oppgaver():
         t = o["t"]
-        print(f"{o['id']}  {t['steg'] if t else 'klar til start':15} "
+        print(f"{o['id']}  {'SPERRA' if o['brot'] else t['steg'] if t else 'klar til start':15} "
               f"{(t['eigar'] or '-') if t else '-':8} runde {t['runde'] if t else 0}  {o['tittel']}")
 
 
@@ -726,6 +935,9 @@ def main(argv=None):
     ap = u.add_parser("appfiler")
     ap.add_argument("--oppgave")
     ap.set_defaults(f=cmd_appfiler)
+    rk = u.add_parser("regelkontroll")
+    rk.add_argument("--oppgave", required=True)
+    rk.set_defaults(f=cmd_regelkontroll)
     pr = u.add_parser("prov")
     pr.add_argument("--oppgave", required=True)
     pr.set_defaults(f=cmd_prov)

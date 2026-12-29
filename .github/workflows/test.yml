@@ -29,3 +29,16 @@ jobs:
             oppgave/*) python3 team.py prov --oppgave "${GREIN#oppgave/}" ;;
             *) node --test ;;
           esac
+  regelkontroll:
+    name: Regelkontroll
+    if: startsWith(github.ref_name, 'oppgave/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GREIN: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: team/grunnlag
+          fetch-depth: 0
+      - run: python3 team.py regelkontroll --oppgave "${GREIN#oppgave/}"

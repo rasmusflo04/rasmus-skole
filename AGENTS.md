@@ -44,6 +44,14 @@ Då manglar Git innlogging i økta di. Det er vanleg i offentlege repo. Følg op
 commiten gjennom GitHub-tilkoplinga di, og køyr `python3 team.py stadfest`. Først når «stadfest» svarar, er det lagra.
 Bruk aldri `force`, og lagre ingenting anna gjennom tilkoplinga. Statussida blir oppdatert av GitHub.
 
+## Regelkontrollen
+
+GitHub kontrollerer kvar lagring. Oppgåva blir **sperra** og må avgjerast av Rasmus dersom nokon skriv `tilstand/` for hand,
+startar noko nytt medan ei anna oppgåve er i gang, endrar kode etter levering, eller godkjenner sitt eige arbeid.
+
+- Får du ikkje køyrt `team.py`, så stopp og skriv kvifor. Lag aldri statusfila, loggen eller overleveringa sjølv.
+- Skriv `team.py` SPERRA, så stopp. Ikkje prøv å rette det.
+
 ## Faste grenser
 
 - Eigaren styrer med `STYRING.md` i repoet `rasmusflo04/ki-styring`. KI-ar endrar aldri det repoet.

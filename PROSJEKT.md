@@ -2,6 +2,7 @@
 
 Prosjekt: rasmus-skole
 Testkommando: node --test
+Regelkontroll frå: 2026-12-29 17:34 UTC
 Hovudgrein: main
 Rettingar: ja
 Rettingsutviklar: codex
