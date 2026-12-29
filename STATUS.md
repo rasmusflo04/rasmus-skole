@@ -1,6 +1,6 @@
 # Status for KI-teamet
 
-Oppdatert 29.12.2026 14:19 UTC.
+Oppdatert 29.12.2026 15:12 UTC.
 
 Modus: **automatisk** · Pause: nei · Claude: på · Codex: på · Styring: 76605d0ca9
 
@@ -13,7 +13,7 @@ Modus: **automatisk** · Pause: nei · Claude: på · Codex: på · Styring: 766
 
 ## Ledig for ein KI
 
-- 007 Rett import av framgang med tekst etter koden: kontroll
+- 007 Rett import av framgang med tekst etter koden: utvikling
 
 ## I arbeid
 
