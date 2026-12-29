@@ -13,7 +13,8 @@ async function text(file) {
 }
 
 function keyOf(request) {
-  return typeof request === "string" ? request : request.url;
+  const raw = typeof request === "string" ? request : request.url;
+  return new URL(raw, "https://example.test/").href;
 }
 
 class FakeCache {
@@ -22,11 +23,11 @@ class FakeCache {
     this.entries = new Map();
   }
 
-  async match(request) {
+  async match(request, options = {}) {
     const wanted = keyOf(request);
     let response = this.entries.get(wanted);
-    if (!response && request?.url) {
-      const withoutQuery = request.url.split("?")[0];
+    if (!response && options.ignoreSearch) {
+      const withoutQuery = new URL(wanted).href.split("?")[0];
       for (const [key, value] of this.entries) {
         if (key.split("?")[0] === withoutQuery) {
           response = value;
@@ -102,6 +103,13 @@ async function loadWorker({ caches, fetchImpl = async () => new Response("networ
   };
   vm.runInNewContext(worker, context, { filename: workerPath });
   return listeners;
+}
+
+async function loadAppName() {
+  const sw = await text(workerPath);
+  const match = sw.match(/const APP = ["']([^"']+)["']/);
+  assert.ok(match, "sw.js must declare APP");
+  return match[1];
 }
 
 async function dispatch(listeners, type, event) {
@@ -181,7 +189,9 @@ test("audio ranges return exact bytes and Content-Range", async () => {
     ["bytes=-3", "789", "bytes 7-9/10", 206],
     ["bytes=7-", "789", "bytes 7-9/10", 206],
     ["bytes=8-99", "89", "bytes 8-9/10", 206],
-    ["bytes=10-", "", "bytes */10", 416]
+    ["bytes=-99", "0123456789", "bytes 0-9/10", 206],
+    ["bytes=10-", "", "bytes */10", 416],
+    ["bytes=11-12", "", "bytes */10", 416]
   ];
   for (const [range, expected, contentRange, status] of cases) {
     const { response } = await dispatch(listeners, "fetch", {
@@ -198,21 +208,54 @@ test("audio ranges return exact bytes and Content-Range", async () => {
 });
 
 test("activate removes old app caches but keeps the current app and audio caches", async () => {
+  const appName = await loadAppName();
   const caches = new FakeCaches();
   await caches.open("rs-app-v9");
-  await caches.open("rs-app-v10");
+  await caches.open(appName);
   await caches.open("lyd-betong");
   const listeners = await loadWorker({ caches });
   await dispatch(listeners, "activate", {});
-  assert.deepEqual(await caches.keys(), ["rs-app-v10", "lyd-betong"]);
+  assert.deepEqual(await caches.keys(), [appName, "lyd-betong"]);
 });
 
-test("a cached app is served when the network is offline", async () => {
+test("install caches the whole app and serves every cached file offline", async () => {
+  const appName = await loadAppName();
+  let online = true;
+  const fetchImpl = async url => {
+    if (!online) throw new Error("offline");
+    const absolute = new URL(url, "https://example.test/").href;
+    return new Response("cached:" + absolute, { status: 200 });
+  };
+  const caches = new FakeCaches(fetchImpl);
+  const listeners = await loadWorker({ caches, fetchImpl });
+  await dispatch(listeners, "install", {});
+  assert.ok((await caches.keys()).includes(appName));
+  online = false;
+
+  const sw = await text(workerPath);
+  const skall = JSON.parse(sw.match(/const SKALL = (\[[^;]+\]);/)[1]);
+  for (const file of skall) {
+    const url = file === "./" ? "https://example.test/" : "https://example.test/" + file;
+    const { response } = await dispatch(listeners, "fetch", {
+      request: request(url, { navigate: file === "./" })
+    });
+    assert.equal(response.status, 200, file);
+    const expectedFile = file === "./" ? "index.html" : file;
+    assert.equal(
+      (await body(response)).toString(),
+      "cached:https://example.test/" + expectedFile,
+      file
+    );
+  }
+});
+
+test("a cached app navigation is served when the network is offline", async () => {
+  const appName = await loadAppName();
   const fetchImpl = async () => {
     throw new Error("offline");
   };
   const caches = new FakeCaches(fetchImpl);
-  const app = await caches.open("rs-app-v10");
+  const app = await caches.open(appName);
   await app.put("index.html", new Response("cached app"));
   const listeners = await loadWorker({ caches, fetchImpl });
   const { response } = await dispatch(listeners, "fetch", {
