@@ -1,7 +1,7 @@
 # Slik arbeider KI-teamet
 
 Reglane gjeld likt for alle KI-ar. Ingen treng gamle samtalar. Les README.md òg: Har repoet eigne reglar, gjeld dei i tillegg.
-Namnet på prosjektet og testkommandoen står i `PROSJEKT.md`.
+**Les `PROSJEKT.md` først.** Der står namnet, testkommandoen og reglane som gjeld berre her.
 
 ## Når nokon skriv «Fortsett der den andre slapp»
 
@@ -14,7 +14,7 @@ python3 team.py neste --ki <claude|codex> --manuell
 Bruk `--overta` berre når eigaren ber deg ta ei oppgåve den andre arbeider med no.
 Er du starta av ein tidsplan, brukar du same kommandoar **utan** `--manuell`.
 
-Manglar `pytest`, så køyr `python3 -m pip install -q pytest` i økta di. Det er lov. Ikkje installer noko anna.
+Testane køyrer med `node --test`. Dei brukar berre det som følgjer med Node 20 eller nyare. Ikkje installer noko.
 
 ## Arbeidsgang
 
