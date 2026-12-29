@@ -1,14 +1,18 @@
 {
-  "bidrag": [],
-  "eigar": "codex",
+  "bidrag": [
+    "codex"
+  ],
+  "eigar": "",
   "godkjent_av": [],
   "grunnlag": "25c125013085a19c00470e9e8891c4813d87252e",
   "id": "003",
   "logg": [
-    "2026-12-29 11:12:27Z codex tok utvikling"
+    "2026-12-29 11:12:27Z codex tok utvikling",
+    "2026-12-29 11:17:16Z codex leverte til kontroll"
   ],
-  "okt": "a787353a025642d787dd9bd52a0e7bef",
+  "okt": "",
   "runde": 0,
-  "sist": 1798542747.1773279,
-  "steg": "utvikling"
+  "sist": 1798543036.7567291,
+  "sist_eigar": "codex",
+  "steg": "kontroll"
 }
