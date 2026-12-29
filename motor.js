@@ -88,21 +88,42 @@ function settTema() { const t = S.tema; document.documentElement.style.colorSche
 settTema();
 
 // ---------- flytt fremgang mellom appene ----------
-const OV_GAMMEL = "BETONGREHAB-FREMGANG:", OV_NY = "BRF2:";
+const OV_GAMMEL = "BETONGREHAB-FREMGANG:", OV_NY = "BRF3:", OV_OLD = "BRF2:";
 const b64u = buf => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const fraB64u = t => { const s = atob(t.replace(/-/g, "+").replace(/_/g, "/")); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
+async function pakkOpp(data) {
+  const json = await new Response(new Blob([fraB64u(data)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+  return JSON.parse(json);
+}
 async function lagKode() {
   const json = JSON.stringify(S);
-  try { const z = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer(); return OV_NY + b64u(z); }
+  try {
+    const z = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
+    const data = b64u(z);
+    return OV_NY + data.length + ":" + data;
+  }
   catch (_) { return OV_GAMMEL + json; }
 }
 async function lesKode(t) {
   t = String(t || "");
   let i = t.indexOf(OV_NY);
   if (i >= 0) {
-    const data = t.slice(i + OV_NY.length).replace(/[^A-Za-z0-9_-]/g, "");
-    const json = await new Response(new Blob([fraB64u(data)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
-    return JSON.parse(json);
+    const rest = t.slice(i + OV_NY.length).replace(/\s/g, "");
+    const skilje = rest.indexOf(":");
+    const lengde = Number(rest.slice(0, skilje));
+    if (!Number.isSafeInteger(lengde) || lengde < 1) throw Object.assign(new Error("ukjent"), { code: "ukjent" });
+    const data = rest.slice(skilje + 1, skilje + 1 + lengde);
+    if (data.length !== lengde) throw Object.assign(new Error("avkorta"), { code: "avkorta" });
+    return pakkOpp(data);
+  }
+  i = t.indexOf(OV_OLD);
+  if (i >= 0) {
+    const data = t.slice(i + OV_OLD.length).replace(/[^A-Za-z0-9_-]/g, "");
+    for (let slutt = data.length; slutt >= 2; slutt--) {
+      if (slutt % 4 === 1) continue;
+      try { return await pakkOpp(data.slice(0, slutt)); }
+      catch (_) {}
+    }
   }
   i = t.indexOf(OV_GAMMEL);
   if (i >= 0) return JSON.parse(t.slice(i + OV_GAMMEL.length).trim());
