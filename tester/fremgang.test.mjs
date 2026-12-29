@@ -72,8 +72,24 @@ test("Eldre BRF2-kodar kan framleis lesast", async () => {
   const m = motor();
   m.vurder(a, 2);
   const kode = await m.lagKode();
-  const data = kode.match(/^BRF3:\d+:(.*)$/s)[1];
+  const data = kode.match(/^BRF3:\d+:[0-9a-f]+:(.*)$/s)[1];
   assert.deepEqual(json(await m.lesKode("Melding før\\nBRF2:" + data + "\\nTakk")), json(m.S));
+});
+
+test("Øydelagd og avkorta BRF3 gir feil utan å endre framgangen", async () => {
+  const m = motor();
+  m.vurder(a, 2);
+  const før = json(m.S);
+  const kode = await m.lagKode();
+  const delar = kode.match(/^BRF3:(\d+):([0-9a-f]{8}):(.*)$/s);
+  assert.ok(delar, "lagKode må lage BRF3 med lengd og kontrollsum");
+  const [_, lengde, sum, data] = delar;
+  const byte = data[72] === "a" ? "b" : "a";
+  const øydelagd = data.slice(0, 72) + byte + data.slice(73);
+  await assert.rejects(() => m.lesKode(`tekst før\nBRF3:${lengde}:${sum}:${øydelagd}\ntekst etter`));
+  assert.deepEqual(json(m.S), før);
+  await assert.rejects(() => m.lesKode(kode.slice(0, -1)));
+  assert.deepEqual(json(m.S), før);
 });
 
 test("Den gamle JSON-koden kan framleis lesast uavhengig av eksportformatet", async () => {

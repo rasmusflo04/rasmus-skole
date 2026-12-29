@@ -91,6 +91,7 @@ settTema();
 const OV_GAMMEL = "BETONGREHAB-FREMGANG:", OV_NY = "BRF3:", OV_OLD = "BRF2:";
 const b64u = buf => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const fraB64u = t => { const s = atob(t.replace(/-/g, "+").replace(/_/g, "/")); const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
+const sjekk = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(16).padStart(8, "0"); };
 async function pakkOpp(data) {
   const json = await new Response(new Blob([fraB64u(data)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
   return JSON.parse(json);
@@ -100,7 +101,7 @@ async function lagKode() {
   try {
     const z = await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer();
     const data = b64u(z);
-    return OV_NY + data.length + ":" + data;
+    return OV_NY + data.length + ":" + sjekk(data) + ":" + data;
   }
   catch (_) { return OV_GAMMEL + json; }
 }
@@ -110,10 +111,14 @@ async function lesKode(t) {
   if (i >= 0) {
     const rest = t.slice(i + OV_NY.length).replace(/\s/g, "");
     const skilje = rest.indexOf(":");
+    const kontroll = rest.indexOf(":", skilje + 1);
     const lengde = Number(rest.slice(0, skilje));
     if (!Number.isSafeInteger(lengde) || lengde < 1) throw Object.assign(new Error("ukjent"), { code: "ukjent" });
-    const data = rest.slice(skilje + 1, skilje + 1 + lengde);
+    const sum = rest.slice(skilje + 1, kontroll);
+    if (!/^[0-9a-f]{8}$/.test(sum)) throw Object.assign(new Error("øydelagd"), { code: "øydelagd" });
+    const data = rest.slice(kontroll + 1, kontroll + 1 + lengde);
     if (data.length !== lengde) throw Object.assign(new Error("avkorta"), { code: "avkorta" });
+    if (sjekk(data) !== sum) throw Object.assign(new Error("øydelagd"), { code: "øydelagd" });
     return pakkOpp(data);
   }
   i = t.indexOf(OV_OLD);
