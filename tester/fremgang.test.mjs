@@ -84,9 +84,9 @@ test("Øydelagd og avkorta BRF3 gir feil utan å endre framgangen", async () => 
   const delar = kode.match(/^BRF3:(\d+):([0-9a-f]{8}):(.*)$/s);
   assert.ok(delar, "lagKode må lage BRF3 med lengd og kontrollsum");
   const [_, lengde, sum, data] = delar;
-  const byte = data[72] === "a" ? "b" : "a";
-  const øydelagd = data.slice(0, 72) + byte + data.slice(73);
-  await assert.rejects(() => m.lesKode(`tekst før\nBRF3:${lengde}:${sum}:${øydelagd}\ntekst etter`));
+  const feilSum = (sum[0] === "0" ? "1" : "0") + sum.slice(1);
+  const øydelagd = `tekst før\nBRF3:${lengde}:${feilSum}:${data}\ntekst etter`;
+  await assert.rejects(() => m.lesKode(øydelagd));
   assert.deepEqual(json(m.S), før);
   await assert.rejects(() => m.lesKode(kode.slice(0, -1)));
   assert.deepEqual(json(m.S), før);
@@ -94,7 +94,7 @@ test("Øydelagd og avkorta BRF3 gir feil utan å endre framgangen", async () => 
 
 test("Den gamle JSON-koden kan framleis lesast uavhengig av eksportformatet", async () => {
   const venta = framgang({ kort: { [b]: kort(T, 3, 6) }, dager: [dag], tester: { "1": { best: 82, dato: dag } } });
-  const inn = "Framgang frå den gamle appen:\nBETONGREHAB-FREMGANG:" + JSON.stringify(venta) + "\n";
+  const inn = "Framgang frå den gamle appen:\nBETONGREHAB-FREMGANG:" + JSON.stringify(venta) + "\nTakk";
   const m = motor();
   const lesen = await m.lesKode(inn);
   assert.deepEqual(json(lesen), venta);

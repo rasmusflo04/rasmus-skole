@@ -96,6 +96,28 @@ async function pakkOpp(data) {
   const json = await new Response(new Blob([fraB64u(data)]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
   return JSON.parse(json);
 }
+function lesJsonMedTekst(t) {
+  let start = 0;
+  while (/\s/.test(t[start] || "")) start++;
+  if (t[start] !== "{") throw Object.assign(new Error("ukjent"), { code: "ukjent" });
+  let djup = 0, streng = false, escape = false;
+  for (let i = start; i < t.length; i++) {
+    const c = t[i];
+    if (streng) {
+      if (escape) escape = false;
+      else if (c === "\\") escape = true;
+      else if (c === '"') streng = false;
+      continue;
+    }
+    if (c === '"') { streng = true; continue; }
+    if (c === "{") djup++;
+    else if (c === "}") {
+      djup--;
+      if (djup === 0) return JSON.parse(t.slice(start, i + 1));
+    }
+  }
+  throw Object.assign(new Error("avkorta"), { code: "avkorta" });
+}
 async function lagKode() {
   const json = JSON.stringify(S);
   try {
@@ -131,7 +153,7 @@ async function lesKode(t) {
     }
   }
   i = t.indexOf(OV_GAMMEL);
-  if (i >= 0) return JSON.parse(t.slice(i + OV_GAMMEL.length).trim());
+  if (i >= 0) return lesJsonMedTekst(t.slice(i + OV_GAMMEL.length));
   throw Object.assign(new Error("ukjent"), { code: "ukjent" });
 }
 function hentInn(data, msg) {
