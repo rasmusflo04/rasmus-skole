@@ -72,7 +72,7 @@ test("Eldre BRF2-kodar kan framleis lesast", async () => {
   const m = motor();
   m.vurder(a, 2);
   const kode = await m.lagKode();
-  const data = kode.match(/^BRF3:\\d+:(.*)$/s)[1];
+  const data = kode.match(/^BRF3:\d+:(.*)$/s)[1];
   assert.deepEqual(json(await m.lesKode("Melding før\\nBRF2:" + data + "\\nTakk")), json(m.S));
 });
 
