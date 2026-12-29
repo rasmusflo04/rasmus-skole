@@ -15,7 +15,18 @@ const INT = [0, 1, 3, 7, 16, 35, 90];      // dager per boks
 const NYE_PER_DAG = 10, MAKS_REP = 30;
 const app = document.getElementById("app");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const DAG = 864e5, nå = () => Date.now(), idag = () => new Date().toISOString().slice(0, 10);
+const DAG = 864e5, nå = () => Date.now();
+const OSLO_DATO = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Oslo", calendar: "iso8601", year: "numeric", month: "2-digit", day: "2-digit",
+});
+const idag = () => {
+  const delar = Object.fromEntries(OSLO_DATO.formatToParts(new Date(nå())).map(x => [x.type, x.value]));
+  return `${delar.year}-${delar.month}-${delar.day}`;
+};
+const forrigeDato = dato => {
+  const [år, månad, dag] = dato.split("-").map(Number);
+  return new Date(Date.UTC(år, månad - 1, dag - 1)).toISOString().slice(0, 10);
+};
 
 // alle kort: spørsmål fra fasit + nøkkeltall-kort
 const KORT = [];
@@ -151,10 +162,12 @@ function vurder(id, r) {
   lagre();
 }
 function rekke() {
-  let n = 0;
-  for (let d = new Date(); ; d = new Date(d - DAG)) {
-    if (S.dager.includes(d.toISOString().slice(0, 10))) n++;
-    else if (n || d.toISOString().slice(0, 10) !== idag()) break;
+  const i = idag();
+  let dato = i, n = 0;
+  for (;;) {
+    if (S.dager.includes(dato)) n++;
+    else if (n || dato !== i) break;
+    dato = forrigeDato(dato);
   }
   return n;
 }

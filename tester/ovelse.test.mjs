@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { lastMotor } from "./hjelpar/motor.mjs";
 
-// Testprosessen simulerer ein brukar i Noreg, også på ein CI-maskin i UTC.
-process.env.TZ = "Europe/Oslo";
+// Testprosessen simulerer ein brukar i Noreg på ei eining som står i UTC.
+// Motoren må bruke Europe/Oslo sjølv om eininga står i ei anna tidssone.
+process.env.TZ = "UTC";
 const MINUTT = 60_000;
 const DAG = 24 * 60 * MINUTT;
 const START = "2026-02-10T11:00:00Z";
@@ -116,34 +117,60 @@ for (const fag of ["betong", "drone"]) {
     ["sommar", "2026-07-15T23:59:59.999+02:00", "2026-07-16T00:00:00+02:00",
       "2026-07-16T00:00:00.001+02:00", "2026-07-16T02:00:00+02:00"],
   ]) {
-    test(`${fag}: ${sesong}, nye kort får ny kvote ved norsk midnatt`,
-      { todo: "funn: motoren skiftar dato ved UTC-midnatt (funn/002.md)" }, () => {
-        const m = lastMotor({ fag, no: før });
-        const [a, b] = m.KORT;
-        m.vurder(a.id, 2);
-        assert.equal(m.nyeIgjenIdag(), 9);
-        m.klokke.set(midnatt);
-        assert.equal(m.nyeIgjenIdag(), 10, "ny norsk dag på midnatt");
-        m.klokke.set(etter);
-        m.vurder(b.id, 0);
-        assert.equal(m.nyeIgjenIdag(), 9);
-        m.klokke.set(utcMidnatt);
-        assert.equal(m.nyeIgjenIdag(), 9, "ikkje endå eit dagskifte ved UTC-midnatt");
-      });
+    test(`${fag}: ${sesong}, nye kort får ny kvote ved norsk midnatt`, () => {
+      const m = lastMotor({ fag, no: før });
+      const [a, b] = m.KORT;
+      m.vurder(a.id, 2);
+      assert.equal(m.nyeIgjenIdag(), 9);
+      m.klokke.set(midnatt);
+      assert.equal(m.nyeIgjenIdag(), 10, "ny norsk dag på midnatt");
+      m.klokke.set(etter);
+      m.vurder(b.id, 0);
+      assert.equal(m.nyeIgjenIdag(), 9);
+      m.klokke.set(utcMidnatt);
+      assert.equal(m.nyeIgjenIdag(), 9, "ikkje endå eit dagskifte ved UTC-midnatt");
+    });
 
-    test(`${fag}: ${sesong}, norsk midnatt skil to øvingsdagar`,
-      { todo: "funn: rekke brukar UTC-dato (funn/002.md)" }, () => {
-        const m = lastMotor({ fag, no: før });
-        const id = m.KORT[0].id;
-        m.vurder(id, 2);
-        assert.equal(m.rekke(), 1);
-        m.klokke.set(etter);
-        assert.equal(m.rekke(), 1, "inga øving enno på den nye dagen");
-        m.vurder(id, 2);
-        assert.equal(m.rekke(), 2, "to norske kalenderdagar på rad");
-        m.klokke.set(utcMidnatt);
-        m.vurder(id, 2);
-        assert.equal(m.rekke(), 2, "UTC-midnatt er framleis same norske dag");
-      });
+    test(`${fag}: ${sesong}, norsk midnatt skil to øvingsdagar`, () => {
+      const m = lastMotor({ fag, no: før });
+      const id = m.KORT[0].id;
+      m.vurder(id, 2);
+      assert.equal(m.rekke(), 1);
+      m.klokke.set(etter);
+      assert.equal(m.rekke(), 1, "inga øving enno på den nye dagen");
+      m.vurder(id, 2);
+      assert.equal(m.rekke(), 2, "to norske kalenderdagar på rad");
+      m.klokke.set(utcMidnatt);
+      m.vurder(id, 2);
+      assert.equal(m.rekke(), 2, "UTC-midnatt er framleis same norske dag");
+    });
   }
 }
+
+for (const [namn, før, etter] of [
+  ["sommartid", "2026-03-28T23:59:59.999+01:00", "2026-03-29T00:00:00+01:00"],
+  ["vintertid", "2026-10-24T23:59:59.999+02:00", "2026-10-25T00:00:00+02:00"],
+  ["månadsskifte", "2026-01-31T23:59:59.999+01:00", "2026-02-01T00:00:00+01:00"],
+  ["nyttår", "2026-12-31T23:59:59.999+01:00", "2027-01-01T00:00:00+01:00"],
+]) {
+  test(`kalenderdagar held over ${namn}`, () => {
+    const m = lastMotor({ fag: "betong", no: før });
+    const id = m.KORT[0].id;
+    m.vurder(id, 2);
+    m.klokke.set(etter);
+    assert.equal(m.rekke(), 1);
+    m.vurder(id, 2);
+    assert.equal(m.rekke(), 2);
+  });
+}
+
+test("gamal framgang blir verande uendra og kan flettast", () => {
+  const m = lastMotor({
+    fag: "betong", no: "2026-01-15T22:00:00Z",
+    lagra: { dager: ["2026-01-15"], nyeIdag: { dato: "2026-01-15", n: 3 } },
+  });
+  assert.deepEqual([...m.S.dager], ["2026-01-15"]);
+  assert.equal(m.S.nyeIdag.dato, "2026-01-15");
+  m.flett({ dager: ["2026-01-16"] });
+  assert.deepEqual([...m.S.dager], ["2026-01-15", "2026-01-16"]);
+});
