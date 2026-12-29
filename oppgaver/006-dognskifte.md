@@ -7,7 +7,7 @@ Forelder: 002
 Godkjend: ja
 Filer: motor.js, tester/ovelse.test.mjs, funn/006.md
 Merke: test
-Utviklar: ledig
+Utviklar: codex
 Kontrollør: ledig
 
 Les `funn/002.md`. Appen skiftar dag ved midnatt UTC, altså kl. 01 eller 02 norsk tid.

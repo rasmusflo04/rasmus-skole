@@ -7,7 +7,7 @@ Forelder: 003
 Godkjend: ja
 Filer: motor.js, tester/fremgang.test.mjs, funn/007.md
 Merke: test
-Utviklar: ledig
+Utviklar: codex
 Kontrollør: ledig
 
 Les `funn/003.md`. Import kan feile når det står tekst etter koden. Hos hovudchatten kom feilen ikkje fram i Node 22, men Codex fekk han i Node 24. Nettlesarar kan altså òg vere ulike.
