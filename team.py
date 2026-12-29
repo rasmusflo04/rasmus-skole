@@ -467,7 +467,14 @@ def cmd_neste(a):
     if side and git("rev-parse", "--short=10", "refs/team/styring") not in side:
         varsle()  # Eigaren har endra styringa. Vekk den andre KI-en også.
     for _ in range(5):
-        o = vel(a.ki, s, a.manuell, a.oppgave, a.overta)
+        try:
+            o = vel(a.ki, s, a.manuell, a.oppgave, a.overta)
+        except Stopp:
+            glemte = [x["id"] for x in oppgaver() if aktiv(x) and x["t"]["eigar"] not in ("", a.ki) and leige_ute(x, s)]
+            if glemte and not a.manuell and s.get("pause", "nei").lower() == "nei" and MODUSAR[s["modus"].lower()][0]:
+                print(f"Oppgåve {', '.join(glemte)} blei forlaten utan levering. Vekkjer den andre KI-en.")
+                varsle(tving=True)
+            raise
         oid, ny = o["id"], o["t"] is None
         forelder = o["felt"].get("forelder") if ny else None
         git("checkout", "-q", "-f", "--detach", f"origin/oppgave/{forelder}" if forelder
@@ -574,7 +581,8 @@ def cmd_lagre(a):
     overlevering(t, finn(a.oppgave), a.notat, logg)
     skriv_tilstand(t)
     commit(a.ki, f"Oppgåve {a.oppgave}: {a.notat.splitlines()[0][:60]}")
-    svar = "LAGRA." + (" Oppgåva er ledig for neste." if a.slepp else "") + (" Testar grøne." if gront else " Testar raude.")
+    svar = "LAGRA." + (" Oppgåva er ledig for neste." if a.slepp else
+                       " IKKJE LEVERT: Du eig framleis oppgåva. Køyr «lever» eller «lagre --slepp» før du avsluttar.") + (" Testar grøne." if gront else " Testar raude.")
     lagre_og_svar(a.oppgave, svar, a.slepp)
 
 

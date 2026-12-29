@@ -35,6 +35,9 @@ Elles kan kommandolinja endre eller køyre teksten.
 
 Er oppgåva av typen `plan`, så skriv berre planfila: krav, val, risiko og kva Rasmus må avgjere. Ikkje kode.
 
+**Du er ikkje ferdig før `lever`, `dom` eller `lagre --slepp` er stadfesta.** Vanleg `lagre` er berre eit mellomlager. Avsluttar du då,
+blir oppgåva ståande på deg og stoppar resten av teamet.
+
 ## Når `team.py` skriv «IKKJE LAGRA ENNO»
 
 Då manglar Git innlogging i økta di. Det er vanleg i offentlege repo. Følg oppskrifta han skriv ut: lagre nøyaktig den eine
