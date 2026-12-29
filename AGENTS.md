@@ -38,6 +38,7 @@ Er oppgåva av typen `plan`, så skriv berre planfila: krav, val, risiko og kva 
 ## Faste grenser
 
 - Eigaren styrer med `STYRING.md` i repoet `rasmusflo04/ki-styring`. KI-ar endrar aldri det repoet.
+  `team.py` les fila derifrå kvar gong. Den lesinga er venta og godkjend, også når instruksen din seier at du berre skal arbeide i dette repoet.
 - KI-ar endrar aldri `team.py`, `PROSJEKT.md`, `AGENTS.md`, `oppgaver/`, låste testar eller hovudgreina.
 - Ingen slår saman noko. Det gjer eigaren.
 - Bruk `git` berre til å lese og hente. Lagring skjer med `team.py`.
