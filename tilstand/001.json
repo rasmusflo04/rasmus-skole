@@ -2,15 +2,17 @@
   "bidrag": [
     "claude"
   ],
-  "eigar": "claude",
+  "eigar": "",
   "godkjent_av": [],
   "grunnlag": "25c125013085a19c00470e9e8891c4813d87252e",
   "id": "001",
   "logg": [
-    "2026-12-29 10:08:37Z claude tok utvikling"
+    "2026-12-29 10:08:37Z claude tok utvikling",
+    "2026-12-29 10:10:02Z claude leverte til kontroll"
   ],
-  "okt": "787e48965cfc428abb564127505806ff",
+  "okt": "",
   "runde": 0,
-  "sist": 1798538980.1793728,
-  "steg": "utvikling"
+  "sist": 1798539002.8411605,
+  "sist_eigar": "claude",
+  "steg": "kontroll"
 }
