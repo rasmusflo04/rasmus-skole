@@ -17,10 +17,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Appfilene er urørte
+      - name: Berre godkjende appfiler er endra
         run: |
-          endra=$(git diff --name-only --diff-filter=a "$(git merge-base origin/main HEAD)" HEAD)
-          if [ -n "$endra" ]; then echo "Appfiler er endra: $endra"; exit 1; fi
+          git show origin/team/grunnlag:team.py > "$RUNNER_TEMP/team.py"
+          case "$GREIN" in
+            oppgave/*) python3 "$RUNNER_TEMP/team.py" appfiler --oppgave "${GREIN#oppgave/}" ;;
+            *) python3 "$RUNNER_TEMP/team.py" appfiler ;;
+          esac
       - run: |
           case "$GREIN" in
             oppgave/*) python3 team.py prov --oppgave "${GREIN#oppgave/}" ;;

@@ -31,7 +31,7 @@ MODUSAR = {
     "parallell": (True, 4),
     "plan": (True, 1),           # berre oppgåver med «Type: plan». Ingen kode.
 }
-META = ("tilstand/", "overlevering/", "kunnskap/")
+META = ("tilstand/", "overlevering/", "kunnskap/", "rettingar/")
 
 
 class TrengTilkopling(Exception):
@@ -107,7 +107,46 @@ def oppgaver():
         t = vis(f"origin/oppgave/{o['id']}", f"tilstand/{o['id']}.json")
         o["t"] = json.loads(t) if t else None
         ut.append(o)
+    return ut + [r for o in ut for r in rettingar(o)]
+
+
+def er_retting(o):
+    return o["felt"].get("type", "kode").lower() == "retting"
+
+
+def rettingar(o):
+    """Rettingsoppgåver som KI-ane har føreslått i ei testoppgåve, og som den andre KI-en godkjende saman med henne."""
+    p = prosjekt()
+    if p.get("rettingar", "nei").lower() != "ja" or er_retting(o) or not o["t"] or o["t"]["steg"] != "klar":
+        return []
+    lov = [x.strip() for x in p.get("filer som kan rettast", "").split(",") if x.strip()]
+    ref, ut = f"origin/oppgave/{o['id']}", []
+    for fil in git("ls-tree", "--name-only", ref, "rettingar/").splitlines():
+        f = felt(vis(ref, fil))
+        oid, filer = f.get("id", ""), [x.strip() for x in f.get("filer", "").split(",") if x.strip()]
+        if not re.fullmatch(re.escape(o["id"]) + "[a-e]", oid) or f.get("type", "").lower() != "retting" or not filer \
+                or not all(any(fnmatch.fnmatch(x, m) for m in lov) for x in filer):
+            continue
+        t = vis(f"origin/oppgave/{oid}", f"tilstand/{oid}.json")
+        ut.append({"id": oid, "fil": fil, "tittel": f.get("tittel", ""), "felt": {**f, "forelder": o["id"], "utviklar": p.get("rettingsutviklar", "ledig"),
+                                                                "kontrollør": "ledig"},
+                   "filer": filer, "laast": [], "merke": o["merke"], "t": json.loads(t) if t else None})
     return ut
+
+
+def appen_er_ny(o, t=None):
+    """Er appen endra på hovudgreina sidan grunnlaget (eller oppgåva) starta? Då ville rettinga kunne skrive over noko."""
+    hovud = prosjekt().get("hovudgrein")
+    if not hovud or not er_retting(o):
+        return False
+    if t is None:
+        return bool(git("merge-base", "--is-ancestor", f"origin/{hovud}", f"origin/{BASIS}", ok=False).returncode)
+    finst = set(git("ls-tree", "-r", "--name-only", f"origin/{hovud}").splitlines())
+    filer = [f for f in finst if any(fnmatch.fnmatch(f, m) for m in o["filer"])]
+    return bool(filer and git("diff", "--name-only", reglar(t), f"origin/{hovud}", "--", *filer))
+
+
+NY_APP = "Appen er endra på hovudgreina. Eigaren eller hovudchatten må hente endringa inn i grunnlaget først."
 
 
 def aktiv(o):
@@ -170,13 +209,20 @@ def vel(ki, s, manuell, berre=None, overta=False):
             raise Stopp(f"Døgngrensa på {grense} startar er nådd for {ki}.")
     aktive = [o for o in alle if aktiv(o)]
 
-    kandidatar = []
+    kandidatar, gammal_app = [], []
     for o in alle:
         if berre and o["id"] != berre:
             continue
         if s["modus"].lower() == "plan" and o["felt"].get("type", "kode").lower() != "plan":
             continue
         if o["t"] is None:
+            forelder = o["felt"].get("forelder")
+            if forelder and not any(x["id"] == forelder and x["t"] and x["t"]["steg"] == "klar" and not er_retting(x)
+                                    for x in alle):
+                continue
+            if appen_er_ny(o):
+                gammal_app.append(o["id"])
+                continue
             if not manuell and len(aktive) >= maks:
                 continue
             opptekne = {f for a in aktive for f in a["filer"]}
@@ -184,7 +230,7 @@ def vel(ki, s, manuell, berre=None, overta=False):
                 continue
             if not (berre and manuell) and not rolle_ok(o, s, ki, "utvikling"):
                 continue
-            kandidatar.append((2, 0, o))
+            kandidatar.append((2, 0 if er_retting(o) else 1, o))
         elif aktiv(o):
             steg = o["t"]["steg"]
             if not leige_ute(o, s) and not (manuell and overta):
@@ -196,6 +242,8 @@ def vel(ki, s, manuell, berre=None, overta=False):
                 if not (steg == "utvikling" and annan and not ki_er_pa(s, annan)):
                     continue
             kandidatar.append((0 if steg == "kontroll" else 1, -o["t"]["sist"], o))
+    if not kandidatar and gammal_app:
+        raise Stopp(f"{NY_APP} Gjeld {', '.join(gammal_app)}.")
     if not kandidatar:
         opptatt = [f"{o['id']} ({o['t']['eigar']})" for o in aktive if o["t"]["eigar"]]
         raise Stopp("Ingen ledig oppgåve." + (f" I arbeid: {', '.join(opptatt)}." if opptatt else ""))
@@ -242,7 +290,10 @@ def be_om_tilkopling(oid, ny, etterpa):
             filer.append({"path": namn, "slett": True})
             continue
         raa = subprocess.run(["git", "show", f"HEAD:{namn}"], capture_output=True, check=True).stdout
-        modus = git("ls-tree", "HEAD", "--", namn).split()[0]
+        modus, _, blob = git("ls-tree", "HEAD", "--", namn).split()[:3]
+        if git("rev-parse", "-q", "--verify", f"origin/{BASIS}:{namn}", ok=False).stdout.strip() == blob:
+            filer.append({"path": namn, "mode": modus, "sha": blob})  # Finst på GitHub frå før.
+            continue
         try:
             filer.append({"path": namn, "mode": modus, "encoding": "utf-8", "content": raa.decode("utf-8")})
         except UnicodeDecodeError:
@@ -254,7 +305,7 @@ def be_om_tilkopling(oid, ny, etterpa):
         json.dump(v, f, ensure_ascii=False, indent=1)
     print(f"IKKJE LAGRA ENNO. Git manglar innlogging her.\nOPPSKRIFT: {ventande_fil()}\n"
           "Lagre nøyaktig denne eine commiten gjennom GitHub-tilkoplinga di:\n"
-          "1. create_tree med base_tree og filene i «filer» (sha null for filer med «slett»)\n"
+          "1. create_tree med base_tree og filene i «filer» (bruk «sha» der han står, og sha null for filer med «slett»)\n"
           f"2. create_commit med message frå oppskrifta og parents = [{v['parent'][:12]}...]\n"
           + (f"3. create_branch {v['branch']} på den nye commiten\n" if ny else
              f"3. update_ref {v['branch']} til den nye commiten, med force=false. Aldri force=true.\n")
@@ -367,10 +418,18 @@ def grunnlag(t):
     return sha
 
 
+def reglar(t):
+    """Versjonen av basisgreina oppgåva starta frå. For oppgåver med forelder er det ikkje det same som grunnlaget."""
+    return t.get("reglar") or grunnlag(t)
+
+
 def endra_filer(t):
-    alle = git("diff", "--name-only", grunnlag(t)).splitlines() \
-        + git("ls-files", "--others", "--exclude-standard").splitlines()
-    return sorted({f for f in alle if not f.startswith(META)})
+    alle = set(git("diff", "--name-only", grunnlag(t)).splitlines()) \
+        | set(git("ls-files", "--others", "--exclude-standard").splitlines())
+    if t.get("reglar"):  # Filer som berre er oppdaterte frå basisgreina, er ikkje endra av KI-en.
+        alle &= set(git("diff", "--name-only", t["reglar"]).splitlines()) \
+            | set(git("ls-files", "--others", "--exclude-standard").splitlines())
+    return sorted(f for f in alle if not f.startswith(META))
 
 
 def krev_eigar(ki, oid):
@@ -410,10 +469,17 @@ def cmd_neste(a):
     for _ in range(5):
         o = vel(a.ki, s, a.manuell, a.oppgave, a.overta)
         oid, ny = o["id"], o["t"] is None
-        git("checkout", "-q", "-f", "--detach", f"origin/{BASIS}" if ny else f"origin/oppgave/{oid}")
+        forelder = o["felt"].get("forelder") if ny else None
+        git("checkout", "-q", "-f", "--detach", f"origin/oppgave/{forelder}" if forelder
+            else f"origin/{BASIS}" if ny else f"origin/oppgave/{oid}")
         git("clean", "-fdq")
+        start = git("rev-parse", "HEAD")
+        if forelder:
+            git("checkout", "-q", f"origin/{BASIS}", "--", ".")
         t = o["t"] or {"id": oid, "steg": "utvikling", "bidrag": [], "godkjent_av": [], "runde": 0,
-                       "logg": [], "grunnlag": git("rev-parse", f"origin/{BASIS}")}
+                       "logg": [], "grunnlag": start}
+        if forelder:
+            t["reglar"] = git("rev-parse", f"origin/{BASIS}")
         forre = t.get("eigar") or t.get("sist_eigar")
         okt = uuid.uuid4().hex
         t.update(eigar=a.ki, okt=okt, sist=time.time())
@@ -523,6 +589,8 @@ def cmd_lever(a):
     utanfor = [f for f in endra_filer(t) if not any(fnmatch.fnmatch(f, m) for m in o["filer"])]
     if utanfor:
         raise Stopp(f"Filer utanfor oppgåva er endra: {', '.join(utanfor)}.")
+    if appen_er_ny(o, t):
+        raise Stopp(NY_APP)
     gront, logg = test(o)
     if not gront:
         raise Stopp("Testane er raude:\n" + logg)
@@ -561,6 +629,8 @@ def cmd_dom(a):
     if a.godkjent and not gront:
         raise Stopp("Du kan ikkje godkjenne når testane ikkje er køyrde og grøne her:\n" + logg
                     + "\nManglar pytest: python3 -m pip install -q pytest")
+    if a.godkjent and appen_er_ny(finn(a.oppgave), t):
+        raise Stopp(NY_APP)
     if a.godkjent:
         t["godkjent_av"].append(a.ki)
         att = ventar_pa(t) if len(t["bidrag"]) > 1 else []
@@ -588,6 +658,26 @@ def cmd_varsle(a):
         if t is None or json.loads(t)["eigar"]:
             return
     varsle(a.tving)
+
+
+def cmd_appfiler(a):
+    """Nøytral kontroll på GitHub: Berre rettingsoppgåver får endre filer som finst på hovudgreina, og berre sine eigne."""
+    hent()
+    hovud = f"origin/{prosjekt().get('hovudgrein', 'main')}"
+    finst = set(git("ls-tree", "-r", "--name-only", hovud).splitlines())
+    if a.oppgave:
+        o = finn(a.oppgave)
+        fra = reglar(o["t"])
+        if git("merge-base", "--is-ancestor", fra, f"origin/{BASIS}", ok=False).returncode:
+            raise Stopp("Oppgåva startar ikkje frå basisgreina.")
+        lov = o["filer"] if er_retting(o) else []
+    else:
+        fra, lov = git("merge-base", hovud, "HEAD"), []
+    endra = [f for f in git("diff", "--no-renames", "--name-only", fra, "HEAD").splitlines() if f in finst]
+    ulovleg = [f for f in endra if not any(fnmatch.fnmatch(f, m) for m in lov)]
+    if ulovleg:
+        raise Stopp(f"Appfiler er endra utan løyve: {', '.join(ulovleg)}")
+    print("Appfiler endra etter løyve: " + (", ".join(endra) or "ingen"))
 
 
 def cmd_prov(a):
@@ -624,6 +714,9 @@ def main(argv=None):
     va.add_argument("--tving", action="store_true", help="varsle på nytt sjølv om ingenting er endra")
     va.set_defaults(f=cmd_varsle)
     u.add_parser("stadfest").set_defaults(f=cmd_stadfest)
+    ap = u.add_parser("appfiler")
+    ap.add_argument("--oppgave")
+    ap.set_defaults(f=cmd_appfiler)
     pr = u.add_parser("prov")
     pr.add_argument("--oppgave", required=True)
     pr.set_defaults(f=cmd_prov)
