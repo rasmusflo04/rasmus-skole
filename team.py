@@ -882,7 +882,9 @@ def cmd_appfiler(a):
     """Nøytral kontroll på GitHub: Berre rettingsoppgåver får endre filer som finst på hovudgreina, og berre sine eigne."""
     hent()
     hovud = f"origin/{prosjekt().get('hovudgrein', 'main')}"
-    finst = set(git("ls-tree", "-r", "--name-only", hovud).splitlines())
+    testfiler = [x.strip() for x in prosjekt().get("testfiler", "").split(",") if x.strip()]
+    finst = {f for f in git("ls-tree", "-r", "--name-only", hovud).splitlines()  # Testar er ikkje ein del av appen.
+             if not any(fnmatch.fnmatch(f, m) for m in testfiler)}
     if a.oppgave:
         o = finn(a.oppgave)
         fra = reglar(o["t"])

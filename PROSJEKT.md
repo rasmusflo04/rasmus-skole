@@ -4,6 +4,7 @@ Prosjekt: rasmus-skole
 Testkommando: node --test
 Regelkontroll frå: 2026-12-29 17:34 UTC
 Hovudgrein: main
+Testfiler: tester/*
 Rettingar: ja
 Rettingsutviklar: codex
 Filer som kan rettast: motor.js, index.html, offline.js, sw.js, tester/*.test.mjs, funn/*.md
@@ -11,7 +12,7 @@ Filer som kan rettast: motor.js, index.html, offline.js, sw.js, tester/*.test.mj
 ## Reglar som gjeld berre her
 
 - KI-teamet lagar **testar** og **rettar feil**. Nye funksjonar og fagleg innhald høyrer til app-chatten og bok-chattane i prosjektet «Rasmus Skole». Rasmus opna for rettingar 29.12.2026.
-- Filer som finst på `main`, er appfiler. Berre oppgåver med `Type: retting` får endre dei, og berre filene som står i oppgåva. GitHub kontrollerer det.
+- Filer som finst på `main`, er appfiler, bortsett frå testane i `tester/`. Berre oppgåver med `Type: retting` får endre dei, og berre filene som står i oppgåva. GitHub kontrollerer det.
 - Ingen KI slår noko saman med `main`. Appen Rasmus brukar, blir først endra når han seier ja.
 - Repoet er **offentleg**. Skriv aldri personopplysingar, boktekst, boknøkkelen eller anna privat i filer, notat eller commits.
 - `bok/*.bin` er kryptert. Ikkje prøv å opne dei. Bruk eigne, oppdikta data i testane.
