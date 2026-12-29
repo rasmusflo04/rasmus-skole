@@ -1,6 +1,6 @@
 # Status for KI-teamet
 
-Oppdatert 29.12.2026 12:50 UTC.
+Oppdatert 29.12.2026 12:55 UTC.
 
 Modus: **automatisk** · Pause: nei · Claude: på · Codex: på · Styring: 76605d0ca9
 
@@ -12,11 +12,11 @@ Modus: **automatisk** · Pause: nei · Claude: på · Codex: på · Styring: 766
 
 ## Ledig for ein KI
 
-Ingen.
+- 006 Rett døgnskiftet til norsk tid: kontroll
 
 ## I arbeid
 
-- 006 Rett døgnskiftet til norsk tid: utvikling hos codex
+Ingen.
 
 ## Ikkje starta
 
